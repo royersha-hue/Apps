@@ -20,6 +20,9 @@ import {
   Palette,
   Paintbrush,
   Plus,
+  Minus,
+  ExternalLink,
+  ShoppingBag,
   Ruler,
   Save,
   Scissors,
@@ -40,6 +43,7 @@ const queryClient = new QueryClient();
 type RoomType = 'Living room' | 'Bedroom' | 'Entryway' | 'Home office';
 type RoomStyle = 'Quiet modern' | 'Warm minimal' | 'Collected' | 'Workshop';
 type ConceptCategory = 'Storage' | 'Seating' | 'Surface' | 'Display';
+type ShopCategory = 'seating' | 'storage' | 'lighting' | 'surface';
 
 type RoomProfile = {
   roomType: RoomType;
@@ -66,6 +70,17 @@ type FurnitureConcept = {
   tags: string[];
 };
 
+type ShopProduct = {
+  id: string;
+  name: string;
+  retailer: string;
+  price: number;
+  category: ShopCategory;
+  description: string;
+  url: string;
+  swatch: string;
+};
+
 type SavedProject = {
   id: string;
   name: string;
@@ -77,6 +92,7 @@ type SavedProject = {
 type BoardItem =
   | { id: string; type: 'photo'; src: string; fileName: string }
   | { id: string; type: 'product'; conceptId: string }
+  | { id: string; type: 'buyable-product'; productId: string }
   | { id: string; type: 'color'; hex: string; label: string };
 
 type DesignBoard = {
@@ -190,6 +206,71 @@ const concepts: FurnitureConcept[] = [
   },
 ];
 
+const shopProducts: ShopProduct[] = [
+  {
+    id: 'glostad-sofa',
+    name: 'GLOSTAD Sofa, Knisa dark gray',
+    retailer: 'IKEA Canada',
+    price: 229,
+    category: 'seating',
+    description: 'A compact, easy-care sofa with a grounded profile for everyday lounging.',
+    url: 'https://www.ikea.com/ca/en/p/glostad-sofa-knisa-dark-gray-40595942',
+    swatch: '#68706d',
+  },
+  {
+    id: 'billy-bookcase',
+    name: 'BILLY Bookcase with height extension unit',
+    retailer: 'IKEA Canada',
+    price: 140,
+    category: 'storage',
+    description: 'A tall, flexible bookcase that makes use of vertical wall space.',
+    url: 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887',
+    swatch: '#d7d2c1',
+  },
+  {
+    id: 'kallax-shelf-unit',
+    name: 'KALLAX Shelf unit, white, 77x147 cm',
+    retailer: 'IKEA Canada',
+    price: 99,
+    category: 'storage',
+    description: 'Open square shelving for books, baskets, records, and visible everyday storage.',
+    url: 'https://www.ikea.com/ca/en/cat/kallax-shelving-units-58285',
+    swatch: '#ebe8dd',
+  },
+  {
+    id: 'ranarp-floor-lamp',
+    name: 'RANARP Floor/reading lamp, black',
+    retailer: 'IKEA Canada',
+    price: 79.99,
+    category: 'lighting',
+    description: 'An adjustable task lamp that puts a warmer pool of light beside a chair or desk.',
+    url: 'https://www.ikea.com/ca/en/cat/ranarp-series-25225',
+    swatch: '#353b38',
+  },
+  {
+    id: 'lack-coffee-table',
+    name: 'LACK Coffee table, black-brown, 35 3/8x21 5/8 in',
+    retailer: 'IKEA',
+    price: 29.99,
+    category: 'surface',
+    description: 'A light, low coffee table that gives the seating area a useful landing place.',
+    url: 'https://www.ikea.com/us/en/p/lack-coffee-table-black-brown-40104294',
+    swatch: '#50443d',
+  },
+];
+
+const shopCategoryLabels: Record<ShopCategory, string> = {
+  seating: 'Seating',
+  storage: 'Storage',
+  lighting: 'Lighting',
+  surface: 'Surface',
+};
+
+const formatCad = (amount: number) => new Intl.NumberFormat('en-CA', {
+  style: 'currency',
+  currency: 'CAD',
+}).format(amount);
+
 const defaultRoom: RoomProfile = {
   roomType: 'Living room',
   width: 144,
@@ -247,6 +328,7 @@ function AppShell({ children }: { children: ReactNode }) {
   const navItems = [
     { href: '/', label: 'Workspace', icon: LayoutDashboard },
     { href: '/board', label: 'Design board', icon: Palette },
+    { href: '/shop', label: 'Shop pieces', icon: ShoppingBag },
     { href: '/saved', label: 'Saved projects', icon: Bookmark },
     { href: '/materials', label: 'Materials library', icon: Layers3 },
   ];
@@ -495,6 +577,7 @@ function Workspace() {
           <div className="rounded-2xl border border-[hsl(166_33%_35%/.16)] bg-[hsl(166_33%_35%/.08)] p-5"><div className="flex items-center gap-2 text-xs font-bold text-[hsl(var(--primary))]"><ArrowRight size={15} /> What happens next</div><p className="mt-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Save this direction, then use the materials library to make the shopping list feel just as intentional.</p><Link href="/materials" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-materials-next">Browse materials <ChevronRight size={13} /></Link></div>
         </aside>
       </div>
+
     </main>
   );
 }
@@ -579,6 +662,95 @@ function materialDescription(material: string) {
   return descriptions[material] ?? 'A dependable material chosen for how it wears, works, and lives with you.';
 }
 
+function ShopPieces() {
+  const [addedProductId, setAddedProductId] = useState('');
+  const [filter, setFilter] = useState<'all' | ShopCategory>('all');
+  const visibleProducts = filter === 'all' ? shopProducts : shopProducts.filter((product) => product.category === filter);
+
+  const addToBoard = (productId: string) => {
+    const stored = readBoard();
+    const now = new Date().toISOString();
+    const board = stored ?? {
+      id: `board-${Date.now()}`,
+      name: 'Untitled moodboard',
+      items: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const next: DesignBoard = {
+      ...board,
+      items: [...board.items, {
+        id: `buyable-product-${productId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: 'buyable-product',
+        productId,
+      }],
+      updatedAt: now,
+    };
+    if (writeBoard(next)) {
+      setAddedProductId(productId);
+      window.setTimeout(() => setAddedProductId(''), 2200);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-[1220px] px-5 pb-12 pt-9 md:px-9 md:pt-12">
+      <div className="studio-fade flex flex-col justify-between gap-6 border-b border-[hsl(var(--border))] pb-8 lg:flex-row lg:items-end">
+        <div className="max-w-2xl">
+          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><ShoppingBag size={13} /> Pieces you can bring home</div>
+          <h1 className="font-display text-[clamp(2.7rem,6vw,5rem)] leading-[.94] tracking-[-.055em] text-[hsl(var(--foreground))]">Good bones,<br /><em className="text-[hsl(var(--primary))]">ready to buy.</em></h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[hsl(var(--muted-foreground))]">A short shelf of real pieces for the parts of a room that need to work hard. Add them to your board, then see the project total take shape.</p>
+        </div>
+        <Link href="/board" className="studio-button inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))] no-underline" data-testid="link-shop-view-board"><Palette size={16} /> View project board <ArrowRight size={15} /></Link>
+      </div>
+
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2" aria-label="Filter products">
+          {(['all', ...Object.keys(shopCategoryLabels)] as Array<'all' | ShopCategory>).map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => setFilter(category)}
+              className={`rounded-full border px-3 py-2 text-[10px] font-bold uppercase tracking-[.12em] transition-colors ${filter === category ? 'border-[hsl(var(--primary))] bg-[hsl(166_33%_35%/.1)] text-[hsl(var(--primary))]' : 'border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary)/.45)]'}`}
+              data-testid={`button-filter-shop-${category}`}
+            >
+              {category === 'all' ? 'All pieces' : shopCategoryLabels[category]}
+            </button>
+          ))}
+        </div>
+        <span className="font-mono-studio text-[10px] uppercase tracking-[.14em] text-[hsl(var(--muted-foreground))]" data-testid="text-shop-result-count">{visibleProducts.length} pieces</span>
+      </div>
+
+      {addedProductId && <div className="board-saved mt-5 flex items-center justify-between gap-4 rounded-xl border border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] px-4 py-3 text-sm font-semibold text-[hsl(158_33%_28%)]" role="status" data-testid="status-shop-added"><span>Added to your design board.</span><Link href="/board" className="inline-flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-shop-added-board">Open board <ChevronRight size={13} /></Link></div>}
+
+      <div className="mt-7 grid gap-4 md:grid-cols-2">
+        {visibleProducts.map((product, index) => (
+          <article key={product.id} className={`studio-card studio-rise rounded-2xl p-4 sm:p-5 ${index % 2 === 1 ? 'studio-delay-1' : ''}`} data-testid={`card-shop-product-${product.id}`}>
+            <div className="flex gap-4">
+              <div className="shop-swatch h-28 w-28 shrink-0 rounded-xl sm:h-36 sm:w-36" style={{ '--swatch': product.swatch } as CSSProperties} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-mono-studio text-[9px] uppercase tracking-[.15em] text-[hsl(var(--accent))]">{shopCategoryLabels[product.category]}</span>
+                    <h2 className="mt-1 font-display text-[1.45rem] leading-tight tracking-[-.025em] text-[hsl(var(--foreground))]">{product.name}</h2>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold text-[hsl(var(--primary))]" data-testid={`text-shop-price-${product.id}`}>{formatCad(product.price)}</span>
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-[hsl(var(--muted-foreground))]">{product.description}</p>
+                <p className="mt-3 text-[10px] font-semibold text-[hsl(var(--foreground))]">{product.retailer} <span className="font-normal text-[hsl(var(--muted-foreground))]">· listed in CAD</span></p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[hsl(var(--border))] pt-4">
+              <a href={product.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-[hsl(var(--primary))] no-underline hover:underline" data-testid={`link-shop-purchase-${product.id}`}>View at retailer <ExternalLink size={13} /></a>
+              <button type="button" onClick={() => addToBoard(product.id)} className="studio-button inline-flex items-center gap-1.5 rounded-lg bg-[hsl(var(--accent))] px-3 py-2 text-xs font-bold text-[hsl(var(--accent-foreground))]" data-testid={`button-add-shop-product-${product.id}`}><Plus size={14} /> Add to board</button>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="mt-7 flex items-start gap-2 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted)/.5)] px-4 py-3 text-[11px] leading-relaxed text-[hsl(var(--muted-foreground))]" data-testid="note-shop-price-change"><CircleHelp size={15} className="mt-0.5 shrink-0 text-[hsl(var(--accent))]" /> Retailer price and availability can change. Check the retailer listing before purchasing.</div>
+    </main>
+  );
+}
+
 function BoardLoading() {
   return <main className="mx-auto w-full max-w-[1480px] px-5 py-10 md:px-9"><div className="animate-pulse space-y-6"><div className="h-24 w-2/3 rounded-2xl bg-[hsl(var(--muted))]" /><div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]"><div className="min-h-[560px] rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-[560px] rounded-2xl bg-[hsl(var(--muted))]" /></div></div></main>;
 }
@@ -605,11 +777,20 @@ function DesignBoard() {
   if (!ready || !board) return <BoardLoading />;
 
   const updateBoardItems = (items: BoardItem[]) => {
-    setBoard((current) => current ? { ...current, items, updatedAt: new Date().toISOString() } : current);
+    setBoard((current) => {
+      if (!current) return current;
+      const next = { ...current, items, updatedAt: new Date().toISOString() };
+      writeBoard(next);
+      return next;
+    });
   };
 
   const addProduct = (conceptId: string) => {
     updateBoardItems([...board.items, { id: `product-${conceptId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type: 'product', conceptId }]);
+  };
+
+  const addBuyableProduct = (productId: string) => {
+    updateBoardItems([...board.items, { id: `buyable-product-${productId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type: 'buyable-product', productId }]);
   };
 
   const addColor = () => {
@@ -619,6 +800,24 @@ function DesignBoard() {
   };
 
   const removeItem = (id: string) => updateBoardItems(board.items.filter((item) => item.id !== id));
+
+  const updateQuantity = (productId: string, delta: 1 | -1) => {
+    const matches = board.items.filter((item) => item.type === 'buyable-product' && item.productId === productId);
+    if (delta === 1) {
+      addBuyableProduct(productId);
+      return;
+    }
+    const removeId = matches[0]?.id;
+    if (removeId) removeItem(removeId);
+  };
+
+  const priceLines = shopProducts
+    .map((product) => ({
+      product,
+      quantity: board.items.filter((item) => item.type === 'buyable-product' && item.productId === product.id).length,
+    }))
+    .filter((line) => line.quantity > 0);
+  const grandTotal = priceLines.reduce((total, line) => total + line.product.price * line.quantity, 0);
 
   const readPhoto = (file: File) => new Promise<{ src: string; fileName: string } | null>((resolve) => {
     if (!file.type.startsWith('image/')) {
@@ -690,13 +889,16 @@ function DesignBoard() {
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 {board.items.map((item) => {
                   const product = item.type === 'product' ? concepts.find((concept) => concept.id === item.conceptId) : undefined;
+                  const buyableProduct = item.type === 'buyable-product' ? shopProducts.find((piece) => piece.id === item.productId) : undefined;
                   if (item.type === 'product' && !product) return null;
+                  if (item.type === 'buyable-product' && !buyableProduct) return null;
                   return (
                     <article key={item.id} className="board-paper relative overflow-hidden rounded-xl border border-[hsl(158_19%_18%/.12)] bg-[hsl(45_43%_97%)]" data-testid={`card-board-item-${item.id}`}>
                       <div className="board-pin absolute left-1/2 top-2 z-10 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[hsl(15_53%_56%)]" />
                       <button type="button" onClick={() => removeItem(item.id)} className="absolute right-2 top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-[hsl(45_43%_97%/.9)] text-[hsl(var(--muted-foreground))] shadow-sm hover:text-[hsl(var(--destructive))]" aria-label={`Remove ${item.type} from board`} data-testid={`button-remove-board-item-${item.id}`}><X size={14} /></button>
                       {item.type === 'photo' && <><img src={item.src} alt={item.fileName} className="board-photo w-full object-cover" data-testid={`img-board-photo-${item.id}`} /><div className="truncate px-3 py-3 text-[10px] font-semibold text-[hsl(var(--foreground))]">{item.fileName}</div></>}
-                      {item.type === 'product' && product && <div className="p-3 pt-7"><div className="flex aspect-[4/3] items-center justify-center rounded-lg" style={{ backgroundColor: `${product.accentColor}22` }}><div className="relative h-12 w-20 rounded border-2 border-[hsl(158_19%_18%/.28)]" style={{ backgroundColor: `${product.accentColor}d9` }}><div className="absolute inset-x-2 top-2 h-1 rounded-full bg-[hsl(45_43%_97%/.5)]" /></div></div><p className="mt-3 text-xs font-bold text-[hsl(var(--foreground))]">{product.name}</p><p className="mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">{product.category} · {product.finish}</p></div>}
+                       {item.type === 'product' && product && <div className="p-3 pt-7"><div className="flex aspect-[4/3] items-center justify-center rounded-lg" style={{ backgroundColor: `${product.accentColor}22` }}><div className="relative h-12 w-20 rounded border-2 border-[hsl(158_19%_18%/.28)]" style={{ backgroundColor: `${product.accentColor}d9` }}><div className="absolute inset-x-2 top-2 h-1 rounded-full bg-[hsl(45_43%_97%/.5)]" /></div></div><p className="mt-3 text-xs font-bold text-[hsl(var(--foreground))]">{product.name}</p><p className="mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">{product.category} · {product.finish}</p></div>}
+                       {item.type === 'buyable-product' && buyableProduct && <div className="p-3 pt-7"><div className="shop-swatch flex aspect-[4/3] items-center justify-center rounded-lg" style={{ '--swatch': buyableProduct.swatch } as CSSProperties} /><p className="mt-3 line-clamp-2 text-xs font-bold text-[hsl(var(--foreground))]">{buyableProduct.name}</p><p className="mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">{buyableProduct.retailer} · {formatCad(buyableProduct.price)}</p><a href={buyableProduct.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-[hsl(var(--primary))] no-underline" data-testid={`link-board-buy-${buyableProduct.id}-${item.id}`}>Buy <ExternalLink size={11} /></a></div>}
                       {item.type === 'color' && <div className="p-3 pt-7"><div className="aspect-[4/3] rounded-lg border border-[hsl(158_19%_18%/.12)]" style={{ backgroundColor: item.hex }} /><p className="mt-3 truncate text-xs font-bold text-[hsl(var(--foreground))]">{item.label}</p><p className="mt-1 font-mono-studio text-[10px] uppercase text-[hsl(var(--muted-foreground))]">{item.hex}</p></div>}
                     </article>
                   );
@@ -724,7 +926,18 @@ function DesignBoard() {
           </div>
 
           <div className="studio-card rounded-2xl p-5">
-            <SectionKicker number="04" title="Mix in a color" />
+            <div className="flex items-start justify-between gap-3">
+              <div><SectionKicker number="04" title="Shop real pieces" /><p className="mt-3 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Add buyable furniture to this board and keep its price in the project list below.</p></div>
+              <ShoppingBag size={17} className="mt-0.5 shrink-0 text-[hsl(var(--accent))]" />
+            </div>
+            <div className="mt-4 space-y-2">
+              {shopProducts.map((product) => <button type="button" key={product.id} onClick={() => addBuyableProduct(product.id)} className="studio-button flex w-full items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.35)] p-2.5 text-left hover:border-[hsl(var(--primary)/.5)]" data-testid={`button-board-add-shop-${product.id}`}><span className="shop-swatch h-9 w-9 shrink-0 rounded-lg" style={{ '--swatch': product.swatch } as CSSProperties} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[hsl(var(--foreground))]">{product.name}</span><span className="mt-0.5 block text-[10px] text-[hsl(var(--muted-foreground))]">{formatCad(product.price)} · {shopCategoryLabels[product.category]}</span></span><Plus size={15} className="shrink-0 text-[hsl(var(--primary))]" /></button>)}
+            </div>
+            <Link href="/shop" className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-board-shop-pieces">Browse full shop <ChevronRight size={13} /></Link>
+          </div>
+
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="05" title="Mix in a color" />
             <div className="mt-4 flex items-center gap-3">
               <label className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[hsl(var(--border))]" aria-label="Choose a color">
                 <input type="color" value={colorHex} onChange={(event) => setColorHex(event.target.value)} className="absolute -inset-2 h-16 w-16 cursor-pointer" data-testid="input-board-color" />
@@ -733,18 +946,48 @@ function DesignBoard() {
             </div>
             <button type="button" onClick={addColor} className="studio-button mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(var(--accent))] px-3 py-3 text-xs font-bold text-[hsl(var(--accent-foreground))]" data-testid="button-add-color"><Palette size={15} /> Add color swatch</button>
           </div>
-        </aside>
-      </div>
-    </main>
-  );
-}
+         </aside>
+       </div>
+
+       <section className="studio-card studio-rise studio-delay-1 mt-5 overflow-hidden rounded-2xl" aria-label="Project price list">
+         <div className="flex flex-col justify-between gap-3 border-b border-[hsl(var(--border))] px-5 py-5 sm:flex-row sm:items-end">
+           <div><SectionKicker number="06" title="Project price list" /><h2 className="mt-2 font-display text-3xl tracking-[-.03em] text-[hsl(var(--foreground))]">The pieces with a price.</h2><p className="mt-1 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Only real, buyable products count here. Photos, colors, and studio concepts stay part of the visual note.</p></div>
+           {priceLines.length > 0 && <div className="text-left sm:text-right"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-[hsl(var(--muted-foreground))]">Grand total</span><p className="mt-1 font-display text-3xl text-[hsl(var(--primary))]" data-testid="text-project-grand-total">{formatCad(grandTotal)}</p></div>}
+         </div>
+         {priceLines.length === 0 ? (
+           <div className="flex min-h-[190px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="empty-project-price-list">
+             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[hsl(39_75%_66%/.15)] text-[hsl(var(--accent))]"><ShoppingBag size={21} strokeWidth={1.6} /></div>
+             <h3 className="font-display text-2xl text-[hsl(var(--foreground))]">No buyable pieces yet.</h3>
+             <p className="mt-1 max-w-sm text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Browse the shop to add something real to this board. Your total will appear here.</p>
+             <Link href="/shop" className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-empty-price-list-shop">Shop pieces <ArrowRight size={14} /></Link>
+           </div>
+         ) : (
+           <div className="divide-y divide-[hsl(var(--border))]">
+             {priceLines.map(({ product, quantity }) => (
+               <div key={product.id} className="flex flex-col gap-4 px-5 py-4 sm:grid sm:grid-cols-[minmax(0,1fr)_120px_110px_110px] sm:items-center sm:gap-4" data-testid={`row-price-list-${product.id}`}>
+                 <div className="flex min-w-0 items-center gap-3">
+                   <div className="shop-swatch h-11 w-11 shrink-0 rounded-lg" style={{ '--swatch': product.swatch } as CSSProperties} aria-hidden="true" />
+                   <div className="min-w-0"><p className="truncate text-sm font-bold text-[hsl(var(--foreground))]">{product.name}</p><p className="mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">{product.retailer} · <a href={product.url} target="_blank" rel="noreferrer" className="font-semibold text-[hsl(var(--primary))] no-underline hover:underline" data-testid={`link-price-purchase-${product.id}`}>Buy at retailer <ExternalLink size={10} className="inline" /></a></p></div>
+                 </div>
+                 <div><span className="block text-[9px] font-bold uppercase tracking-[.12em] text-[hsl(var(--muted-foreground))]">Quantity</span><div className="mt-1 inline-flex items-center rounded-lg border border-[hsl(var(--border))]"><button type="button" onClick={() => updateQuantity(product.id, -1)} className="flex h-7 w-7 items-center justify-center text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]" aria-label={`Decrease ${product.name} quantity`} data-testid={`button-decrease-quantity-${product.id}`}><Minus size={13} /></button><span className="font-mono-studio w-7 text-center text-xs font-bold text-[hsl(var(--foreground))]" data-testid={`text-quantity-${product.id}`}>{quantity}</span><button type="button" onClick={() => updateQuantity(product.id, 1)} className="flex h-7 w-7 items-center justify-center text-[hsl(var(--primary))] hover:bg-[hsl(var(--muted))]" aria-label={`Increase ${product.name} quantity`} data-testid={`button-increase-quantity-${product.id}`}><Plus size={13} /></button></div></div>
+                 <div><span className="block text-[9px] font-bold uppercase tracking-[.12em] text-[hsl(var(--muted-foreground))]">Unit price</span><span className="mt-1 block text-sm font-semibold text-[hsl(var(--foreground))]" data-testid={`text-unit-price-${product.id}`}>{formatCad(product.price)}</span></div>
+                 <div className="sm:text-right"><span className="block text-[9px] font-bold uppercase tracking-[.12em] text-[hsl(var(--muted-foreground))]">Line total</span><span className="mt-1 block text-sm font-bold text-[hsl(var(--primary))]" data-testid={`text-line-total-${product.id}`}>{formatCad(product.price * quantity)}</span></div>
+               </div>
+             ))}
+           </div>
+         )}
+         <div className="flex items-start gap-2 border-t border-[hsl(var(--border))] bg-[hsl(var(--muted)/.45)] px-5 py-3 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]"><CircleHelp size={13} className="mt-0.5 shrink-0 text-[hsl(var(--accent))]" /> CAD prices are the listed prices in the catalog and may change with retailer availability, promotions, or location.</div>
+       </section>
+     </main>
+   );
+ }
 
 function NotFound() {
   return <main className="flex min-h-[calc(100dvh-76px)] items-center justify-center px-6 text-center"><div><p className="font-mono-studio text-xs uppercase tracking-[.2em] text-[hsl(var(--accent))]">404 / off the plan</p><h1 className="mt-3 font-display text-5xl text-[hsl(var(--foreground))]">That page isn’t on the cut list.</h1><Link href="/" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-not-found-home">Return to workspace <ArrowRight size={15} /></Link></div></main>;
 }
 
 function Router() {
-  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/board" component={DesignBoard} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
+  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/board" component={DesignBoard} /><Route path="/shop" component={ShopPieces} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
 }
 
 function App() {

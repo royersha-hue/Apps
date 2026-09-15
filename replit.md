@@ -26,6 +26,7 @@ Room Furniture Studio helps people plan custom interior furniture for any room i
 - `artifacts/room-furniture-studio/src/index.css` — shared visual theme, typography, color tokens, blueprint grid, and motion.
 - `artifacts/room-furniture-studio/src/components/` — reusable UI primitives from the scaffold.
 - `/board` — local moodboard for device photos, furniture concepts, and custom color swatches.
+- `/shop` — curated buyable furniture catalog with retailer links and CAD prices.
 
 ## Architecture decisions
 
@@ -42,6 +43,8 @@ Room Furniture Studio helps people plan custom interior furniture for any room i
 - Build sheet with footprint, height, materials, estimated cost, and build time.
 - Saved projects shelf and materials library.
 - Design board with camera-friendly photo capture, concept references, color swatches, and browser persistence.
+- Buyable furniture catalog with add-to-board actions and official retailer links.
+- Project price list that groups quantities, calculates line totals, and shows a CAD grand total.
 
 ## User preferences
 
@@ -52,6 +55,7 @@ No additional preferences recorded.
 - Artifact workflows provide `PORT` and `BASE_PATH`; use the managed workflow instead of starting Vite manually.
 - The app currently stores studies in the browser only; cross-device sync and accounts are not part of the first release.
 - Photos are stored as browser data URLs for the local board, so very large image batches may exceed browser storage limits.
+- Retailer prices and availability are time-sensitive; the Shop page labels prices as current listed CAD amounts and links out to the retailer for final verification.
 
 ## Pointers
 
