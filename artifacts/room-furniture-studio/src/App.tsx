@@ -1,0 +1,549 @@
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ErrorBoundary } from '@/components/error-boundary';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  ArrowRight,
+  Bookmark,
+  Box,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  Hammer,
+  Layers3,
+  LayoutDashboard,
+  Menu,
+  Paintbrush,
+  Plus,
+  Ruler,
+  Save,
+  Scissors,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  Link,
+  Route,
+  Switch,
+  useLocation,
+  Router as WouterRouter,
+} from 'wouter';
+
+const queryClient = new QueryClient();
+
+type RoomType = 'Living room' | 'Bedroom' | 'Entryway' | 'Home office';
+type RoomStyle = 'Quiet modern' | 'Warm minimal' | 'Collected' | 'Workshop';
+type ConceptCategory = 'Storage' | 'Seating' | 'Surface' | 'Display';
+
+type RoomProfile = {
+  roomType: RoomType;
+  width: number;
+  length: number;
+  ceilingHeight: number;
+  style: RoomStyle;
+  needs: string[];
+  constraints: string;
+};
+
+type FurnitureConcept = {
+  id: string;
+  name: string;
+  category: ConceptCategory;
+  description: string;
+  fitReason: string;
+  dimensions: { width: number; depth: number; height: number };
+  estimatedCost: number;
+  buildTime: string;
+  materials: string[];
+  finish: string;
+  accentColor: string;
+  tags: string[];
+};
+
+type SavedProject = {
+  id: string;
+  name: string;
+  roomProfile: RoomProfile;
+  selectedConcept: FurnitureConcept;
+  savedTimestamp: string;
+};
+
+const roomTypes: Array<{ name: RoomType; note: string; mark: string }> = [
+  { name: 'Living room', note: 'Gathering + storage', mark: 'LR' },
+  { name: 'Bedroom', note: 'Rest + reset', mark: 'BR' },
+  { name: 'Entryway', note: 'A landing place', mark: 'EN' },
+  { name: 'Home office', note: 'Focus + flow', mark: 'OF' },
+];
+
+const roomStyles: Array<{ name: RoomStyle; note: string }> = [
+  { name: 'Quiet modern', note: 'clean, tactile, calm' },
+  { name: 'Warm minimal', note: 'soft edges, less noise' },
+  { name: 'Collected', note: 'character with restraint' },
+  { name: 'Workshop', note: 'honest, useful, sturdy' },
+];
+
+const needOptions = ['Hide the everyday', 'A place to perch', 'Display a few things', 'Flexible surface'];
+
+const concepts: FurnitureConcept[] = [
+  {
+    id: 'lowline-console',
+    name: 'Lowline Console',
+    category: 'Storage',
+    description: 'A long, low cabinet that makes the room feel settled without closing it in.',
+    fitReason: 'A shallow footprint keeps your circulation clear while giving everyday objects a home.',
+    dimensions: { width: 68, depth: 15, height: 28 },
+    estimatedCost: 385,
+    buildTime: '2 weekends',
+    materials: ['White oak', 'Birch ply', 'Brushed brass'],
+    finish: 'Natural hardwax oil',
+    accentColor: '#c8795c',
+    tags: ['shallow depth', 'closed storage', 'quiet profile'],
+  },
+  {
+    id: 'window-seat',
+    name: 'Window Seat',
+    category: 'Seating',
+    description: 'A compact perch for slow mornings, built around the light you already have.',
+    fitReason: 'Its built-in storage base turns an underused wall into a useful pause point.',
+    dimensions: { width: 52, depth: 21, height: 18 },
+    estimatedCost: 290,
+    buildTime: '1 weekend',
+    materials: ['Poplar', 'Plywood', 'Linen'],
+    finish: 'Chalky clay paint',
+    accentColor: '#778d76',
+    tags: ['hidden storage', 'soft landing', 'wall-friendly'],
+  },
+  {
+    id: 'maker-desk',
+    name: 'Maker Desk',
+    category: 'Surface',
+    description: 'A generous work surface with a simple trestle base and room for tools.',
+    fitReason: 'The open base keeps a smaller office visually light while the depth supports real work.',
+    dimensions: { width: 60, depth: 27, height: 30 },
+    estimatedCost: 340,
+    buildTime: '2 weekends',
+    materials: ['Ash', 'Steel angle', 'Cork'],
+    finish: 'Clear matte varnish',
+    accentColor: '#c69a4a',
+    tags: ['cable gap', 'open base', 'maker-friendly'],
+  },
+  {
+    id: 'hall-tree',
+    name: 'Hall Tree',
+    category: 'Storage',
+    description: 'A narrow landing station for the things that tend to travel through the door.',
+    fitReason: 'Vertical storage uses height instead of precious floor area in a tight arrival zone.',
+    dimensions: { width: 36, depth: 14, height: 72 },
+    estimatedCost: 245,
+    buildTime: '1 weekend',
+    materials: ['Pine', 'Oak dowel', 'Blackened steel'],
+    finish: 'Smoked tung oil',
+    accentColor: '#aa7554',
+    tags: ['vertical', 'drop zone', 'small footprint'],
+  },
+  {
+    id: 'record-shelf',
+    name: 'Record Shelf',
+    category: 'Display',
+    description: 'A relaxed open shelf for records, books, and the objects worth seeing.',
+    fitReason: 'Low modules make a wall feel intentional without stealing the room’s visual quiet.',
+    dimensions: { width: 48, depth: 16, height: 30 },
+    estimatedCost: 315,
+    buildTime: '2 weekends',
+    materials: ['Walnut veneer', 'Maple', 'Brass pins'],
+    finish: 'Satin oil',
+    accentColor: '#6c8390',
+    tags: ['modular', 'open storage', 'display'],
+  },
+  {
+    id: 'bedside-nest',
+    name: 'Bedside Nest',
+    category: 'Surface',
+    description: 'A small bedside table with one generous drawer and a grounded, roundover edge.',
+    fitReason: 'The narrow body fits beside most beds while giving cables and rituals a landing place.',
+    dimensions: { width: 20, depth: 18, height: 24 },
+    estimatedCost: 175,
+    buildTime: '2–3 days',
+    materials: ['Beech', 'Birch ply', 'Cork'],
+    finish: 'Natural soap finish',
+    accentColor: '#b78063',
+    tags: ['compact', 'one drawer', 'soft edge'],
+  },
+];
+
+const defaultRoom: RoomProfile = {
+  roomType: 'Living room',
+  width: 144,
+  length: 192,
+  ceilingHeight: 96,
+  style: 'Quiet modern',
+  needs: ['Hide the everyday', 'Display a few things'],
+  constraints: 'One outlet near the left wall. Keep the walkway to the window open.',
+};
+
+function readProjects(): SavedProject[] {
+  try {
+    const raw = window.localStorage.getItem('room-furniture-studio-projects');
+    return raw ? (JSON.parse(raw) as SavedProject[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeProjects(projects: SavedProject[]) {
+  window.localStorage.setItem('room-furniture-studio-projects', JSON.stringify(projects));
+}
+
+function AppShell({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navItems = [
+    { href: '/', label: 'Workspace', icon: LayoutDashboard },
+    { href: '/saved', label: 'Saved projects', icon: Bookmark },
+    { href: '/materials', label: 'Materials library', icon: Layers3 },
+  ];
+
+  return (
+    <div className="studio-shell studio-grain flex">
+      <aside className="studio-sidebar hidden w-[248px] shrink-0 flex-col px-5 py-6 md:flex">
+        <Brand />
+        <div className="mt-12">
+          <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.22em] text-[hsl(43_20%_61%)]">Studio</p>
+          <nav className="space-y-1" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = location === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  data-testid={`link-${item.label.toLowerCase().replaceAll(' ', '-')}`}
+                  className={`studio-button flex items-center gap-3 rounded-xl px-3 py-3 text-sm no-underline ${active ? 'bg-[hsl(158_17%_25%)] text-[hsl(39_75%_72%)]' : 'text-[hsl(43_22%_75%)] hover:bg-[hsl(158_17%_23%)] hover:text-[hsl(43_35%_91%)]'}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Icon size={17} strokeWidth={1.8} />
+                  <span>{item.label}</span>
+                  {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[hsl(39_75%_66%)]" />}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+        <div className="mt-auto rounded-2xl border border-[hsl(158_15%_31%)] bg-[hsl(158_17%_21%)] p-4">
+          <div className="mb-3 flex items-center gap-2 text-[hsl(39_75%_70%)]">
+            <CircleHelp size={16} />
+            <span className="text-xs font-semibold">A little guidance</span>
+          </div>
+          <p className="text-xs leading-relaxed text-[hsl(43_20%_68%)]">Start with the life of the room. The measurements can get more precise as your idea takes shape.</p>
+        </div>
+        <div className="mt-5 flex items-center gap-2 px-3 text-[10px] uppercase tracking-[0.18em] text-[hsl(43_20%_54%)]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[hsl(93_23%_56%)]" /> Local studio
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="flex h-[76px] items-center justify-between border-b border-[hsl(var(--border))] bg-[hsl(var(--background)/.88)] px-5 backdrop-blur-md md:px-9">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            data-testid="button-open-navigation"
+            className="rounded-lg p-2 text-[hsl(var(--foreground))] md:hidden"
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu size={21} />
+          </button>
+          <div className="hidden text-xs font-semibold tracking-[0.14em] text-[hsl(var(--muted-foreground))] md:block">ROOM / FURNITURE / STUDIO</div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-[hsl(var(--muted-foreground))] sm:inline">A companion for making</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[hsl(var(--primary))] text-[11px] font-bold text-[hsl(var(--primary-foreground))]">RS</div>
+          </div>
+        </header>
+        {children}
+      </div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <button className="absolute inset-0 bg-[hsl(158_20%_18%/.4)]" onClick={() => setMobileOpen(false)} aria-label="Close navigation" data-testid="button-close-navigation-overlay" />
+          <aside className="studio-sidebar relative z-10 flex h-full w-[280px] flex-col px-5 py-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <Brand />
+              <button type="button" className="rounded-lg p-2 text-[hsl(43_35%_91%)]" onClick={() => setMobileOpen(false)} data-testid="button-close-navigation"><X size={20} /></button>
+            </div>
+            <nav className="mt-12 space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[hsl(43_22%_78%)]" data-testid={`mobile-link-${item.label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} />{item.label}</Link>;
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="flex items-center gap-3 no-underline" data-testid="link-brand">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[hsl(39_75%_66%/.35)] bg-[hsl(39_75%_66%/.12)] text-[hsl(39_75%_70%)]">
+        <Hammer size={20} strokeWidth={1.7} />
+      </div>
+      <div>
+        <div className="font-display text-[19px] leading-none tracking-tight text-[hsl(43_35%_91%)]">Room / Furniture</div>
+        <div className="mt-1 text-[9px] font-bold uppercase tracking-[0.22em] text-[hsl(39_75%_66%)]">Studio</div>
+      </div>
+    </Link>
+  );
+}
+
+function Workspace() {
+  const [room, setRoom] = useState<RoomProfile>(defaultRoom);
+  const [selectedId, setSelectedId] = useState('lowline-console');
+  const [projectName, setProjectName] = useState('Living room study');
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const recommendations = useMemo(() => {
+    const preferred = room.roomType === 'Bedroom' ? ['bedside-nest', 'window-seat'] : room.roomType === 'Home office' ? ['maker-desk', 'lowline-console'] : room.roomType === 'Entryway' ? ['hall-tree', 'lowline-console'] : ['lowline-console', 'record-shelf'];
+    const styleBoost = room.style === 'Workshop' ? ['maker-desk', 'hall-tree'] : room.style === 'Collected' ? ['record-shelf', 'window-seat'] : [];
+    return [...new Set([...styleBoost, ...preferred, ...concepts.map((item) => item.id)])].map((id) => concepts.find((item) => item.id === id)!).slice(0, 4);
+  }, [room.roomType, room.style]);
+  const selectedConcept = concepts.find((item) => item.id === selectedId) ?? recommendations[0];
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setHydrated(true), 260);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  useEffect(() => {
+    if (recommendations[0] && !recommendations.some((item) => item.id === selectedId)) setSelectedId(recommendations[0].id);
+  }, [room.roomType, room.style, recommendations, selectedId]);
+
+  const updateRoom = <K extends keyof RoomProfile>(key: K, value: RoomProfile[K]) => setRoom((current) => ({ ...current, [key]: value }));
+  const toggleNeed = (need: string) => updateRoom('needs', room.needs.includes(need) ? room.needs.filter((item) => item !== need) : [...room.needs, need]);
+  const saveProject = () => {
+    const projects = readProjects();
+    const next: SavedProject = {
+      id: `project-${Date.now()}`,
+      name: projectName.trim() || `${room.roomType} study`,
+      roomProfile: room,
+      selectedConcept,
+      savedTimestamp: new Date().toISOString(),
+    };
+    writeProjects([next, ...projects]);
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 2400);
+  };
+
+  if (!hydrated) return <WorkspaceLoading />;
+
+  return (
+    <main className="mx-auto max-w-[1560px] px-4 pb-10 pt-7 sm:px-6 md:px-9 lg:pt-10">
+      <div className="studio-fade mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+        <div>
+          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[hsl(var(--accent))]"><Sparkles size={13} /> Your next good piece</div>
+          <h1 className="font-display text-[clamp(2.35rem,5vw,4.55rem)] leading-[.95] tracking-[-.045em] text-[hsl(var(--foreground))]">Make room<br /><em className="text-[hsl(var(--primary))]">for an idea.</em></h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[hsl(var(--muted-foreground))]">A guided workbench for turning the way you live into something you can measure, make, and keep.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="hidden text-right sm:block"><div className="text-[10px] font-bold uppercase tracking-[.17em] text-[hsl(var(--muted-foreground))]">Current study</div><div className="mt-1 text-sm font-semibold text-[hsl(var(--foreground))]">{room.roomType} · {room.style}</div></div>
+          <button type="button" onClick={saveProject} className="studio-button flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-save-project"><Save size={16} /> Save study</button>
+        </div>
+      </div>
+
+      {savedNotice && <div className="studio-fade mb-5 flex items-center gap-2 rounded-xl border border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] px-4 py-3 text-sm font-semibold text-[hsl(158_33%_28%)]" data-testid="status-project-saved"><Check size={16} /> Study saved to your local studio.</div>}
+
+      <div className="grid gap-5 xl:grid-cols-[270px_minmax(380px,1fr)_340px]">
+        <section className="studio-card studio-rise rounded-2xl p-5 studio-delay-1" aria-label="Room profile">
+          <SectionKicker number="01" title="Set the scene" />
+          <div className="mt-6 space-y-6">
+            <div>
+              <FieldLabel>What kind of room?</FieldLabel>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {roomTypes.map((item) => {
+                  const active = room.roomType === item.name;
+                  return <button type="button" key={item.name} onClick={() => updateRoom('roomType', item.name)} className={`studio-button rounded-xl border px-3 py-3 text-left ${active ? 'border-[hsl(var(--primary))] bg-[hsl(166_33%_35%/.1)]' : 'border-[hsl(var(--border))] bg-transparent hover:border-[hsl(var(--primary)/.45)]'}`} data-testid={`button-room-type-${item.name.toLowerCase().replaceAll(' ', '-')}`}><span className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-bold ${active ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]' : 'bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]'}`}>{item.mark}</span><span className="block text-xs font-bold text-[hsl(var(--foreground))]">{item.name}</span><span className="mt-1 block text-[10px] leading-tight text-[hsl(var(--muted-foreground))]">{item.note}</span></button>;
+                })}
+              </div>
+            </div>
+            <div>
+              <FieldLabel>Room proportions</FieldLabel>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <MeasureInput label="Width" value={room.width} onChange={(value) => updateRoom('width', value)} testId="input-room-width" />
+                <MeasureInput label="Length" value={room.length} onChange={(value) => updateRoom('length', value)} testId="input-room-length" />
+                <MeasureInput label="Ceiling" value={room.ceilingHeight} onChange={(value) => updateRoom('ceilingHeight', value)} testId="input-ceiling-height" />
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">Inches are plenty for now. We’ll use these to keep the piece honest in the room.</p>
+            </div>
+            <div>
+              <FieldLabel>Atmosphere</FieldLabel>
+              <div className="mt-2 space-y-1.5">
+                {roomStyles.map((item) => <button key={item.name} type="button" onClick={() => updateRoom('style', item.name)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition-colors ${room.style === item.name ? 'bg-[hsl(39_75%_66%/.2)] font-bold text-[hsl(158_19%_18%)]' : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]'}`} data-testid={`button-style-${item.name.toLowerCase().replaceAll(' ', '-')}`}><span>{item.name}</span><span className="text-[10px] opacity-70">{item.note}</span></button>)}
+              </div>
+            </div>
+            <div>
+              <FieldLabel>Room needs</FieldLabel>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {needOptions.map((need) => <button key={need} type="button" onClick={() => toggleNeed(need)} className={`rounded-full border px-2.5 py-1.5 text-[10px] transition-colors ${room.needs.includes(need) ? 'border-[hsl(var(--accent))] bg-[hsl(15_53%_56%/.12)] font-bold text-[hsl(15_53%_43%)]' : 'border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--accent)/.5)]'}`} data-testid={`button-need-${need.toLowerCase().replaceAll(' ', '-')}`}>{need}</button>)}
+              </div>
+            </div>
+            <div>
+              <FieldLabel>One thing to respect</FieldLabel>
+              <textarea value={room.constraints} onChange={(event) => updateRoom('constraints', event.target.value)} rows={3} className="mt-2 w-full resize-none rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.6)] px-3 py-2.5 text-xs leading-relaxed text-[hsl(var(--foreground))] outline-none transition-colors placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))]" placeholder="A door swing, a radiator, a beloved chair…" data-testid="input-room-constraint" />
+            </div>
+          </div>
+        </section>
+
+        <section className="studio-rise studio-delay-2 min-w-0" aria-label="Room preview">
+          <div className="mb-3 flex items-center justify-between">
+            <SectionKicker number="02" title="See it in place" />
+            <div className="font-mono-studio text-[10px] text-[hsl(var(--muted-foreground))]" data-testid="text-room-scale">{room.width}" × {room.length}" · {room.ceilingHeight}" high</div>
+          </div>
+          <div className="studio-card relative overflow-hidden rounded-2xl p-3 sm:p-5">
+            <div className="blueprint-grid room-floor relative flex min-h-[390px] items-center justify-center overflow-hidden rounded-xl p-5 sm:min-h-[510px]">
+              <div className="absolute left-5 top-4 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[hsl(158_19%_31%/.65)]"><Ruler size={13} /> Floor plan / {room.roomType}</div>
+              <div className="absolute bottom-4 left-4 text-[10px] text-[hsl(158_19%_31%/.6)]">north wall</div>
+              <div className="absolute right-4 top-4 rounded-full border border-[hsl(158_19%_31%/.16)] bg-[hsl(45_43%_97%/.55)] px-2.5 py-1 text-[10px] font-semibold text-[hsl(158_19%_31%/.7)]">1 square = 12 in</div>
+              <div className="relative flex w-[82%] max-w-[560px] items-center justify-center" style={{ aspectRatio: `${room.width} / ${room.length}`, minHeight: 220, maxHeight: 350 }}>
+                <div className="absolute inset-0 border-2 border-[hsl(158_19%_31%/.35)] bg-[hsl(45_43%_97%/.24)]" />
+                <div className="absolute -left-7 top-1/2 -rotate-90 font-mono-studio text-[9px] text-[hsl(158_19%_31%/.58)]">{room.length}"</div>
+                <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 font-mono-studio text-[9px] text-[hsl(158_19%_31%/.58)]">{room.width}"</div>
+                <div className="absolute bottom-[10%] left-[8%] h-[4px] w-[26%] rounded-full bg-[hsl(158_19%_31%/.22)]" />
+                <div className="absolute right-[8%] top-[9%] h-[22%] w-[4px] rounded-full bg-[hsl(158_19%_31%/.22)]" />
+                <FurnitureShape concept={selectedConcept} room={room} />
+              </div>
+              <div className="absolute bottom-4 right-4 flex items-center gap-1.5 text-[10px] text-[hsl(158_19%_31%/.7)]"><span className="h-2 w-2 rounded-full bg-[var(--piece-color)]" style={{ '--piece-color': selectedConcept.accentColor } as CSSProperties} /> selected piece</div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1">
+              <div><p className="text-xs font-bold text-[hsl(var(--foreground))]">{selectedConcept.name} sits comfortably here.</p><p className="mt-1 text-[11px] text-[hsl(var(--muted-foreground))]">Scaled to your {room.width}" × {room.length}" room footprint.</p></div>
+              <div className="flex items-center gap-2 rounded-full bg-[hsl(var(--muted))] px-3 py-1.5 text-[10px] font-semibold text-[hsl(var(--muted-foreground))]"><span className="h-1.5 w-1.5 rounded-full bg-[hsl(93_23%_49%)]" /> fit looks considered</div>
+            </div>
+          </div>
+          <div className="mt-5">
+            <div className="mb-3 flex items-end justify-between"><div><SectionKicker number="03" title="Explore a direction" /><p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">A short list, tuned to this room and the way you want it to feel.</p></div><span className="font-mono-studio text-[10px] text-[hsl(var(--muted-foreground))]">{recommendations.length} studies</span></div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {recommendations.map((concept) => <ConceptCard key={concept.id} concept={concept} selected={selectedId === concept.id} onSelect={() => setSelectedId(concept.id)} />)}
+            </div>
+          </div>
+        </section>
+
+        <aside className="studio-rise studio-delay-3 space-y-5" aria-label="Build details">
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="04" title="Build sheet" />
+            <div className="mt-5 flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${selectedConcept.accentColor}25`, color: selectedConcept.accentColor }}><Box size={21} strokeWidth={1.7} /></div>
+              <div><h2 className="font-display text-2xl leading-none text-[hsl(var(--foreground))]" data-testid="text-selected-concept">{selectedConcept.name}</h2><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{selectedConcept.category} · {selectedConcept.finish}</p></div>
+            </div>
+            <p className="mt-5 text-sm leading-relaxed text-[hsl(var(--muted-foreground))]" data-testid="text-concept-description">{selectedConcept.description}</p>
+            <div className="mt-5 rounded-xl bg-[hsl(var(--muted))] p-3.5"><div className="flex gap-2 text-[hsl(var(--primary))]"><Sparkles size={14} className="mt-0.5 shrink-0" /><p className="text-xs font-semibold leading-relaxed">{selectedConcept.fitReason}</p></div></div>
+            <div className="mt-5 grid grid-cols-2 gap-2 border-y border-[hsl(var(--border))] py-4">
+              <BuildStat icon={<Ruler size={14} />} label="Footprint" value={`${selectedConcept.dimensions.width}" × ${selectedConcept.dimensions.depth}"`} />
+              <BuildStat icon={<Clock3 size={14} />} label="Build time" value={selectedConcept.buildTime} />
+              <BuildStat icon={<Scissors size={14} />} label="Height" value={`${selectedConcept.dimensions.height}"`} />
+              <BuildStat icon={<span className="text-sm">$</span>} label="Est. materials" value={`$${selectedConcept.estimatedCost}`} />
+            </div>
+            <div className="mt-4"><FieldLabel>Materials</FieldLabel><div className="mt-2 flex flex-wrap gap-1.5">{selectedConcept.materials.map((material) => <span key={material} className="rounded-full border border-[hsl(var(--border))] px-2.5 py-1.5 text-[10px] text-[hsl(var(--muted-foreground))]">{material}</span>)}</div></div>
+            <div className="mt-5"><FieldLabel>Save this study as</FieldLabel><div className="mt-2 flex gap-2"><input value={projectName} onChange={(event) => setProjectName(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-[hsl(var(--border))] bg-transparent px-3 py-2 text-xs text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" data-testid="input-project-name" /><button type="button" onClick={saveProject} className="studio-button rounded-lg bg-[hsl(var(--accent))] px-3 text-[hsl(var(--accent-foreground))]" aria-label="Save named study" data-testid="button-save-named-project"><Save size={15} /></button></div></div>
+          </div>
+          <div className="rounded-2xl border border-[hsl(166_33%_35%/.16)] bg-[hsl(166_33%_35%/.08)] p-5"><div className="flex items-center gap-2 text-xs font-bold text-[hsl(var(--primary))]"><ArrowRight size={15} /> What happens next</div><p className="mt-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Save this direction, then use the materials library to make the shopping list feel just as intentional.</p><Link href="/materials" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-materials-next">Browse materials <ChevronRight size={13} /></Link></div>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function WorkspaceLoading() {
+  return <main className="mx-auto w-full max-w-[1560px] px-5 py-12 md:px-9"><div className="animate-pulse space-y-6"><div className="h-24 w-2/3 rounded-2xl bg-[hsl(var(--muted))]" /><div className="grid gap-5 lg:grid-cols-3"><div className="h-[620px] rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-[620px] rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-[620px] rounded-2xl bg-[hsl(var(--muted))]" /></div></div></main>;
+}
+
+function SectionKicker({ number, title }: { number: string; title: string }) {
+  return <div className="flex items-center gap-2"><span className="font-mono-studio text-[10px] font-bold text-[hsl(var(--accent))]">{number}</span><span className="text-[10px] font-bold uppercase tracking-[.18em] text-[hsl(var(--muted-foreground))]">{title}</span></div>;
+}
+
+function FieldLabel({ children }: { children: ReactNode }) {
+  return <label className="text-[10px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">{children}</label>;
+}
+
+function MeasureInput({ label, value, onChange, testId }: { label: string; value: number; onChange: (value: number) => void; testId: string }) {
+  return <label className="relative block"><span className="absolute left-2.5 top-2 text-[9px] uppercase tracking-wide text-[hsl(var(--muted-foreground))]">{label}</span><input type="number" min="1" value={value} onChange={(event) => onChange(Number(event.target.value) || 1)} className="w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.6)] pb-2 pl-2.5 pr-1 pt-6 text-xs font-bold text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" data-testid={testId} /></label>;
+}
+
+function FurnitureShape({ concept, room }: { concept: FurnitureConcept; room: RoomProfile }) {
+  const width = Math.min(72, Math.max(29, (concept.dimensions.width / room.width) * 100));
+  const depth = Math.min(38, Math.max(12, (concept.dimensions.depth / room.length) * 100));
+  return <div className="relative z-10 flex items-center justify-center transition-all duration-500" style={{ width: `${width}%`, height: `${depth}%`, minHeight: 42, minWidth: 62 }}><div className="absolute inset-0 rounded-[5px] border-2 border-[hsl(158_19%_18%/.34)] shadow-[7px_8px_0_hsl(158_19%_18%/.1)]" style={{ backgroundColor: `${concept.accentColor}d9` }} /><div className="absolute inset-x-[8%] top-[20%] h-[4px] rounded-full bg-[hsl(45_43%_97%/.38)]" /><div className="absolute -bottom-2 left-[14%] h-3 w-1 rounded-full bg-[hsl(158_19%_18%/.6)]" /><div className="absolute -bottom-2 right-[14%] h-3 w-1 rounded-full bg-[hsl(158_19%_18%/.6)]" /></div>;
+}
+
+function ConceptCard({ concept, selected, onSelect }: { concept: FurnitureConcept; selected: boolean; onSelect: () => void }) {
+  return <button type="button" onClick={onSelect} className={`studio-button group flex items-center gap-3 rounded-xl border p-3 text-left ${selected ? 'border-[hsl(var(--primary))] bg-[hsl(var(--card))] shadow-[0_7px_18px_hsl(158_20%_18%/.1)]' : 'border-[hsl(var(--border))] bg-[hsl(var(--card)/.65)] hover:border-[hsl(var(--primary)/.45)]'}`} data-testid={`button-concept-${concept.id}`}>
+    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg" style={{ backgroundColor: `${concept.accentColor}22` }}><div className="h-7 w-9 rounded-sm border border-[hsl(158_19%_18%/.22)]" style={{ backgroundColor: `${concept.accentColor}cc` }} /><div className="absolute bottom-2 h-1 w-9 rounded-full bg-[hsl(158_19%_18%/.25)]" /></div>
+    <div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold text-[hsl(var(--foreground))]">{concept.name}</span>{selected && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"><Check size={10} /></span>}</div><p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">{concept.tags.join(' · ')}</p><p className="mt-1.5 text-[10px] font-bold text-[hsl(var(--accent))]">${concept.estimatedCost} materials</p></div>
+  </button>;
+}
+
+function BuildStat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return <div><div className="flex items-center gap-1.5 text-[hsl(var(--muted-foreground))]">{icon}<span className="text-[10px]">{label}</span></div><div className="mt-1 text-xs font-bold text-[hsl(var(--foreground))]">{value}</div></div>;
+}
+
+function SavedProjects() {
+  const [projects, setProjects] = useState<SavedProject[]>([]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setProjects(readProjects()); setReady(true); }, []);
+  const removeProject = (id: string) => { const next = projects.filter((project) => project.id !== id); setProjects(next); writeProjects(next); };
+  return <main className="mx-auto max-w-[1220px] px-5 pb-12 pt-9 md:px-9 md:pt-12"><div className="studio-fade flex flex-col justify-between gap-5 border-b border-[hsl(var(--border))] pb-8 sm:flex-row sm:items-end"><div><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><Bookmark size={13} /> The shelf</div><h1 className="font-display text-5xl tracking-[-.04em] text-[hsl(var(--foreground))]">Saved projects</h1><p className="mt-3 max-w-lg text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">The directions you decided were worth keeping. Pick one up whenever the room is ready.</p></div><Link href="/" className="studio-button inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))] no-underline" data-testid="link-start-new-project"><Plus size={16} /> Start a new study</Link></div>
+    {!ready ? <div className="mt-8 grid gap-4 md:grid-cols-2"><div className="h-56 animate-pulse rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-56 animate-pulse rounded-2xl bg-[hsl(var(--muted))]" /></div> : projects.length === 0 ? <div className="studio-card studio-rise mt-8 flex min-h-[330px] flex-col items-center justify-center rounded-2xl px-6 text-center"><div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[hsl(39_75%_66%/.16)] text-[hsl(var(--accent))]"><Bookmark size={28} strokeWidth={1.4} /></div><h2 className="font-display text-3xl text-[hsl(var(--foreground))]">Nothing on the shelf yet.</h2><p className="mt-2 max-w-sm text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">When a direction feels like yours, save it here. Your studies stay in this browser, close at hand.</p><Link href="/" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-empty-start">Open the workspace <ArrowRight size={15} /></Link></div> : <div className="mt-8 grid gap-4 md:grid-cols-2">{projects.map((project, index) => <article key={project.id} className={`studio-card studio-rise rounded-2xl p-5 ${index > 1 ? 'studio-delay-1' : ''}`} data-testid={`card-saved-project-${project.id}`}><div className="flex items-start justify-between gap-4"><div><p className="font-mono-studio text-[10px] uppercase tracking-[.16em] text-[hsl(var(--accent))]">{project.roomProfile.roomType} · {project.roomProfile.style}</p><h2 className="mt-2 font-display text-3xl tracking-[-.025em] text-[hsl(var(--foreground))]">{project.name}</h2></div><button type="button" onClick={() => removeProject(project.id)} className="rounded-lg p-2 text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--destructive))]" aria-label={`Delete ${project.name}`} data-testid={`button-delete-project-${project.id}`}><Trash2 size={16} /></button></div><div className="mt-6 flex items-center gap-4"><div className="flex h-20 w-24 items-center justify-center rounded-xl" style={{ backgroundColor: `${project.selectedConcept.accentColor}27` }}><div className="h-9 w-14 rounded border border-[hsl(158_19%_18%/.25)]" style={{ backgroundColor: `${project.selectedConcept.accentColor}c9` }} /></div><div><p className="text-sm font-bold text-[hsl(var(--foreground))]">{project.selectedConcept.name}</p><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{project.selectedConcept.dimensions.width}" × {project.selectedConcept.dimensions.depth}" · ${project.selectedConcept.estimatedCost} est.</p><p className="mt-2 text-[10px] text-[hsl(var(--muted-foreground))]">Saved {new Date(project.savedTimestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p></div></div><div className="mt-6 flex items-center justify-between border-t border-[hsl(var(--border))] pt-4"><span className="text-[10px] text-[hsl(var(--muted-foreground))]">{project.roomProfile.width}" × {project.roomProfile.length}" room</span><Link href="/" className="flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid={`link-revisit-project-${project.id}`}>Revisit study <ChevronRight size={13} /></Link></div></article>)}</div>}
+  </main>;
+}
+
+function MaterialsLibrary() {
+  const materialMap = useMemo(() => {
+    const entries = new Map<string, { uses: number; concepts: string[]; tone: string }>();
+    concepts.forEach((concept) => concept.materials.forEach((material) => {
+      const current = entries.get(material) ?? { uses: 0, concepts: [], tone: concept.accentColor };
+      current.uses += 1;
+      current.concepts.push(concept.name);
+      entries.set(material, current);
+    }));
+    return [...entries.entries()];
+  }, []);
+  return <main className="mx-auto max-w-[1220px] px-5 pb-12 pt-9 md:px-9 md:pt-12"><div className="studio-fade max-w-2xl"><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><Layers3 size={13} /> The materials library</div><h1 className="font-display text-5xl tracking-[-.04em] text-[hsl(var(--foreground))]">Good materials<br /><em className="text-[hsl(var(--primary))]">make good plans.</em></h1><p className="mt-4 text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">A small, opinionated library of surfaces and structures that suit the pieces in your studio. Start with how it behaves, not how it photographs.</p></div><div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{materialMap.map(([material, details], index) => <article key={material} className={`studio-card studio-rise rounded-2xl p-5 ${index % 3 === 1 ? 'studio-delay-1' : index % 3 === 2 ? 'studio-delay-2' : ''}`} data-testid={`card-material-${material.toLowerCase().replaceAll(' ', '-')}`}><div className="flex items-start justify-between"><div className="material-swatch h-12 w-12 rounded-xl border border-[hsl(158_19%_18%/.14)]" style={{ '--swatch': `${details.tone}cc` } as CSSProperties} /><span className="font-mono-studio text-[10px] text-[hsl(var(--muted-foreground))]">{details.uses} {details.uses === 1 ? 'study' : 'studies'}</span></div><h2 className="mt-6 font-display text-2xl text-[hsl(var(--foreground))]">{material}</h2><p className="mt-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">{materialDescription(material)}</p><div className="mt-5 border-t border-[hsl(var(--border))] pt-3"><p className="text-[9px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">Works beautifully in</p><p className="mt-1 text-xs font-semibold text-[hsl(var(--foreground))]">{details.concepts.join(' · ')}</p></div></article>)}</div><div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl bg-[hsl(158_33%_25%)] p-6 text-[hsl(43_35%_91%)] sm:flex-row sm:items-center sm:p-8"><div><div className="flex items-center gap-2 text-xs font-bold text-[hsl(39_75%_70%)]"><Paintbrush size={15} /> A note from the workbench</div><p className="mt-2 max-w-xl font-display text-2xl leading-tight">Buy one beautiful board before you buy six ordinary ones.</p></div><Link href="/" className="flex shrink-0 items-center gap-2 rounded-xl bg-[hsl(39_75%_66%)] px-4 py-3 text-xs font-bold text-[hsl(158_20%_18%)] no-underline" data-testid="link-materials-workspace">Back to workspace <ArrowRight size={14} /></Link></div></main>;
+}
+
+function materialDescription(material: string) {
+  const descriptions: Record<string, string> = {
+    'White oak': 'A warm, resilient hardwood with a quiet grain that gets better with touch.',
+    'Birch ply': 'Stable, honest, and forgiving. The reliable backbone for cabinets and drawers.',
+    'Brushed brass': 'A small glint that softens a utilitarian piece without making it precious.',
+    Poplar: 'Easy to shape and happy under paint; a friendly choice for a first build.',
+    Plywood: 'Layered strength for the parts that need to stay true through seasons.',
+    Linen: 'A breathable, tactile finish for the moments when wood needs a softer counterpoint.',
+    Ash: 'Light, strong, and open-grained — brightens a workspace without glare.',
+    'Steel angle': 'A slim structural detail that keeps a long span feeling visually light.',
+    Cork: 'Warm under hand, sound-dampening, and a lovely place for the small things.',
+    Pine: 'Accessible and characterful, especially when the knots are allowed to speak.',
+    'Oak dowel': 'A simple round detail that turns joinery into a visible line of craft.',
+    'Blackened steel': 'A grounded contrast for entry pieces and hardworking edges.',
+    'Walnut veneer': 'Deep color without the weight — a little drama for open display.',
+    Maple: 'Pale and durable, with a clean visual rhythm for small details.',
+    'Brass pins': 'A precise glimmer that makes modular work feel assembled, not mass-made.',
+    Beech: 'Smooth, sturdy, and gentle on the eyes for bedside rituals.',
+    'Natural soap finish': 'A soft, low-sheen finish that lets the material stay close to the surface.',
+  };
+  return descriptions[material] ?? 'A dependable material chosen for how it wears, works, and lives with you.';
+}
+
+function NotFound() {
+  return <main className="flex min-h-[calc(100dvh-76px)] items-center justify-center px-6 text-center"><div><p className="font-mono-studio text-xs uppercase tracking-[.2em] text-[hsl(var(--accent))]">404 / off the plan</p><h1 className="mt-3 font-display text-5xl text-[hsl(var(--foreground))]">That page isn’t on the cut list.</h1><Link href="/" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-not-found-home">Return to workspace <ArrowRight size={15} /></Link></div></main>;
+}
+
+function Router() {
+  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
+}
+
+function App() {
+  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
+}
+
+export default App;

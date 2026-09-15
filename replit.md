@@ -1,6 +1,6 @@
-# [Project name]
+# Room Furniture Studio
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Room Furniture Studio helps people plan custom interior furniture for any room in a house, then turn the idea into a buildable piece with dimensions, materials, cost, and build-time guidance.
 
 ## Run & Operate
 
@@ -22,23 +22,33 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/room-furniture-studio/src/App.tsx` — main workspace, local project state, room planning interactions, saved projects, and materials library.
+- `artifacts/room-furniture-studio/src/index.css` — shared visual theme, typography, color tokens, blueprint grid, and motion.
+- `artifacts/room-furniture-studio/src/components/` — reusable UI primitives from the scaffold.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The first release is frontend-only so a user can create and revisit room studies without account setup or network dependencies.
+- Project persistence uses browser localStorage; saved studies store the room profile and selected furniture concept together.
+- Furniture recommendations are deterministic local data that adapts to room type and style inputs.
+- The main workspace keeps the floor plan, recommendations, and build sheet visible together so users can make decisions without losing context.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Guided setup for living rooms, bedrooms, entryways, and home offices.
+- Room dimensions and atmosphere choices that influence recommendations.
+- Scaled floor-plan preview with the selected furniture piece.
+- Build sheet with footprint, height, materials, estimated cost, and build time.
+- Saved projects shelf and materials library.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+No additional preferences recorded.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Artifact workflows provide `PORT` and `BASE_PATH`; use the managed workflow instead of starting Vite manually.
+- The app currently stores studies in the browser only; cross-device sync and accounts are not part of the first release.
 
 ## Pointers
 

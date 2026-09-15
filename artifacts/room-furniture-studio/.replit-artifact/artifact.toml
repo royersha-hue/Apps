@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Room Furniture Studio"
+description = "A guided room planning app that helps people design custom interior furniture around their space, style, and practical needs."
+version = "1.0.0"
+id = "artifacts/room-furniture-studio"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24748
+
+[services.development]
+run = "pnpm --filter @workspace/room-furniture-studio run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/room-furniture-studio", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/room-furniture-studio/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24748"
+BASE_PATH = "/"
