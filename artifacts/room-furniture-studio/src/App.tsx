@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -7,14 +7,17 @@ import {
   ArrowRight,
   Bookmark,
   Box,
+  Camera,
   Check,
   ChevronRight,
   CircleHelp,
   Clock3,
   Hammer,
+  ImagePlus,
   Layers3,
   LayoutDashboard,
   Menu,
+  Palette,
   Paintbrush,
   Plus,
   Ruler,
@@ -69,6 +72,19 @@ type SavedProject = {
   roomProfile: RoomProfile;
   selectedConcept: FurnitureConcept;
   savedTimestamp: string;
+};
+
+type BoardItem =
+  | { id: string; type: 'photo'; src: string; fileName: string }
+  | { id: string; type: 'product'; conceptId: string }
+  | { id: string; type: 'color'; hex: string; label: string };
+
+type DesignBoard = {
+  id: string;
+  name: string;
+  items: BoardItem[];
+  createdAt: string;
+  updatedAt: string;
 };
 
 const roomTypes: Array<{ name: RoomType; note: string; mark: string }> = [
@@ -197,11 +213,40 @@ function writeProjects(projects: SavedProject[]) {
   window.localStorage.setItem('room-furniture-studio-projects', JSON.stringify(projects));
 }
 
+function readBoard(): DesignBoard | null {
+  try {
+    const raw = window.localStorage.getItem('room-furniture-studio-board');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DesignBoard>;
+    if (!parsed || !Array.isArray(parsed.items)) return null;
+    const now = new Date().toISOString();
+    return {
+      id: typeof parsed.id === 'string' ? parsed.id : `board-${Date.now()}`,
+      name: typeof parsed.name === 'string' ? parsed.name : 'Untitled moodboard',
+      items: parsed.items,
+      createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : now,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : now,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeBoard(board: DesignBoard): boolean {
+  try {
+    window.localStorage.setItem('room-furniture-studio-board', JSON.stringify(board));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function AppShell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navItems = [
     { href: '/', label: 'Workspace', icon: LayoutDashboard },
+    { href: '/board', label: 'Design board', icon: Palette },
     { href: '/saved', label: 'Saved projects', icon: Bookmark },
     { href: '/materials', label: 'Materials library', icon: Layers3 },
   ];
@@ -534,12 +579,172 @@ function materialDescription(material: string) {
   return descriptions[material] ?? 'A dependable material chosen for how it wears, works, and lives with you.';
 }
 
+function BoardLoading() {
+  return <main className="mx-auto w-full max-w-[1480px] px-5 py-10 md:px-9"><div className="animate-pulse space-y-6"><div className="h-24 w-2/3 rounded-2xl bg-[hsl(var(--muted))]" /><div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]"><div className="min-h-[560px] rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-[560px] rounded-2xl bg-[hsl(var(--muted))]" /></div></div></main>;
+}
+
+function DesignBoard() {
+  const [board, setBoard] = useState<DesignBoard | null>(null);
+  const [ready, setReady] = useState(false);
+  const [colorHex, setColorHex] = useState('#c8795c');
+  const [colorLabel, setColorLabel] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
+
+  useEffect(() => {
+    const stored = readBoard();
+    if (stored && Array.isArray(stored.items)) {
+      setBoard(stored);
+    } else {
+      const now = new Date().toISOString();
+      setBoard({ id: `board-${Date.now()}`, name: 'Untitled moodboard', items: [], createdAt: now, updatedAt: now });
+    }
+    setReady(true);
+  }, []);
+
+  if (!ready || !board) return <BoardLoading />;
+
+  const updateBoardItems = (items: BoardItem[]) => {
+    setBoard((current) => current ? { ...current, items, updatedAt: new Date().toISOString() } : current);
+  };
+
+  const addProduct = (conceptId: string) => {
+    updateBoardItems([...board.items, { id: `product-${conceptId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type: 'product', conceptId }]);
+  };
+
+  const addColor = () => {
+    const label = colorLabel.trim() || 'Untitled color';
+    updateBoardItems([...board.items, { id: `color-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type: 'color', hex: colorHex, label }]);
+    setColorLabel('');
+  };
+
+  const removeItem = (id: string) => updateBoardItems(board.items.filter((item) => item.id !== id));
+
+  const readPhoto = (file: File) => new Promise<{ src: string; fileName: string } | null>((resolve) => {
+    if (!file.type.startsWith('image/')) {
+      resolve(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? { src: reader.result, fileName: file.name } : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+
+  const handlePhotoUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.currentTarget.value = '';
+    if (files.length === 0) return;
+    setPhotoError('');
+    const loaded = await Promise.all(files.map(readPhoto));
+    const photos = loaded.filter((photo): photo is { src: string; fileName: string } => photo !== null);
+    if (photos.length === 0) {
+      setPhotoError('Those images could not be read. Try another photo from this device.');
+      return;
+    }
+    if (photos.length < files.length) setPhotoError('One or more files could not be read, so they were skipped.');
+    const stamp = Date.now();
+    updateBoardItems([...board.items, ...photos.map((photo, index) => ({ id: `photo-${stamp}-${index}-${photo.fileName}`, type: 'photo' as const, ...photo }))]);
+  };
+
+  const saveCurrentBoard = () => {
+    const next = { ...board, name: board.name.trim() || 'Untitled moodboard', updatedAt: new Date().toISOString() };
+    setBoard(next);
+    setSaveMessage(writeBoard(next) ? 'Board saved in this browser.' : 'The board could not be saved. Free some browser storage and try again.');
+    window.setTimeout(() => setSaveMessage(''), 3000);
+  };
+
+  return (
+    <main className="mx-auto max-w-[1480px] px-4 pb-12 pt-7 sm:px-6 md:px-9 md:pt-10">
+      <div className="studio-fade mb-8 flex flex-col justify-between gap-5 border-b border-[hsl(var(--border))] pb-7 lg:flex-row lg:items-end">
+        <div>
+          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><Palette size={13} /> Make a visual note</div>
+          <h1 className="font-display text-[clamp(2.5rem,5vw,4.7rem)] leading-[.95] tracking-[-.05em] text-[hsl(var(--foreground))]">Design board</h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[hsl(var(--muted-foreground))]">Collect the colors, places, and pieces that make a room feel like yours before you make the first cut.</p>
+        </div>
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+          <label className="sr-only" htmlFor="board-name">Board name</label>
+          <input id="board-name" value={board.name} onChange={(event) => setBoard({ ...board, name: event.target.value })} className="min-w-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card)/.7)] px-3 py-3 text-sm font-semibold text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))] sm:w-56" placeholder="Board name" data-testid="input-board-name" />
+          <button type="button" onClick={saveCurrentBoard} className="studio-button flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-save-board"><Save size={16} /> Save board</button>
+        </div>
+      </div>
+
+      {saveMessage && <div className={`board-saved mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${saveMessage.startsWith('Board') ? 'border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] text-[hsl(158_33%_28%)]' : 'border-[hsl(var(--destructive)/.35)] bg-[hsl(var(--destructive)/.08)] text-[hsl(var(--destructive))]'}`} role="status" data-testid="status-board-save">{saveMessage.startsWith('Board') ? <Check size={16} /> : <CircleHelp size={16} />}{saveMessage}</div>}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+        <section className="studio-rise studio-card overflow-hidden rounded-2xl" aria-label="Design board canvas">
+          <div className="flex items-center justify-between gap-3 border-b border-[hsl(var(--border))] px-4 py-4 sm:px-5">
+            <div><SectionKicker number="01" title="The board" /><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">A working collection, not a finished answer.</p></div>
+            <span className="font-mono-studio text-[10px] text-[hsl(var(--muted-foreground))]" data-testid="text-board-item-count">{board.items.length} {board.items.length === 1 ? 'piece' : 'pieces'}</span>
+          </div>
+          <div className="board-canvas min-h-[540px] p-4 sm:min-h-[650px] sm:p-7">
+            {board.items.length === 0 ? (
+              <div className="flex min-h-[500px] flex-col items-center justify-center rounded-xl border border-dashed border-[hsl(158_19%_18%/.18)] px-6 text-center sm:min-h-[580px]">
+                <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-[hsl(var(--accent)/.35)] bg-[hsl(var(--accent)/.12)] text-[hsl(var(--accent))]"><ImagePlus size={28} strokeWidth={1.5} /></div>
+                <h2 className="font-display text-3xl tracking-[-.025em] text-[hsl(var(--foreground))]">Leave a little room for instinct.</h2>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">Add a photo from your camera roll, a piece from the studio, or a color you keep coming back to.</p>
+                <label htmlFor="board-photos-empty" className="studio-button mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-xs font-bold text-[hsl(var(--primary-foreground))]" data-testid="label-add-first-photo"><Camera size={15} /> Add a photo</label>
+                <input id="board-photos-empty" type="file" accept="image/*" capture="environment" multiple onChange={handlePhotoUpload} className="sr-only" data-testid="input-board-photos-empty" />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {board.items.map((item) => {
+                  const product = item.type === 'product' ? concepts.find((concept) => concept.id === item.conceptId) : undefined;
+                  if (item.type === 'product' && !product) return null;
+                  return (
+                    <article key={item.id} className="board-paper relative overflow-hidden rounded-xl border border-[hsl(158_19%_18%/.12)] bg-[hsl(45_43%_97%)]" data-testid={`card-board-item-${item.id}`}>
+                      <div className="board-pin absolute left-1/2 top-2 z-10 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[hsl(15_53%_56%)]" />
+                      <button type="button" onClick={() => removeItem(item.id)} className="absolute right-2 top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-[hsl(45_43%_97%/.9)] text-[hsl(var(--muted-foreground))] shadow-sm hover:text-[hsl(var(--destructive))]" aria-label={`Remove ${item.type} from board`} data-testid={`button-remove-board-item-${item.id}`}><X size={14} /></button>
+                      {item.type === 'photo' && <><img src={item.src} alt={item.fileName} className="board-photo w-full object-cover" data-testid={`img-board-photo-${item.id}`} /><div className="truncate px-3 py-3 text-[10px] font-semibold text-[hsl(var(--foreground))]">{item.fileName}</div></>}
+                      {item.type === 'product' && product && <div className="p-3 pt-7"><div className="flex aspect-[4/3] items-center justify-center rounded-lg" style={{ backgroundColor: `${product.accentColor}22` }}><div className="relative h-12 w-20 rounded border-2 border-[hsl(158_19%_18%/.28)]" style={{ backgroundColor: `${product.accentColor}d9` }}><div className="absolute inset-x-2 top-2 h-1 rounded-full bg-[hsl(45_43%_97%/.5)]" /></div></div><p className="mt-3 text-xs font-bold text-[hsl(var(--foreground))]">{product.name}</p><p className="mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">{product.category} · {product.finish}</p></div>}
+                      {item.type === 'color' && <div className="p-3 pt-7"><div className="aspect-[4/3] rounded-lg border border-[hsl(158_19%_18%/.12)]" style={{ backgroundColor: item.hex }} /><p className="mt-3 truncate text-xs font-bold text-[hsl(var(--foreground))]">{item.label}</p><p className="mt-1 font-mono-studio text-[10px] uppercase text-[hsl(var(--muted-foreground))]">{item.hex}</p></div>}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <aside className="studio-rise studio-delay-2 space-y-4" aria-label="Board tools">
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="02" title="Bring in a photo" />
+            <p className="mt-3 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Save a detail from your home, a texture from a walk, or the light at a certain hour.</p>
+            <label htmlFor="board-photos" className="studio-button mt-4 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[hsl(var(--primary)/.45)] bg-[hsl(166_33%_35%/.08)] px-3 py-3 text-xs font-bold text-[hsl(var(--primary))]" data-testid="label-add-board-photo"><ImagePlus size={15} /> Add photos from device</label>
+            <input id="board-photos" type="file" accept="image/*" capture="environment" multiple onChange={handlePhotoUpload} className="sr-only" data-testid="input-board-photos" />
+            {photoError && <p className="mt-3 text-xs font-semibold leading-relaxed text-[hsl(var(--destructive))]" role="alert" data-testid="status-photo-error">{photoError}</p>}
+          </div>
+
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="03" title="Reference a piece" />
+            <p className="mt-3 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Pin a studio concept beside the things that inspired it.</p>
+            <div className="mt-4 space-y-2">
+              {concepts.map((concept) => <button type="button" key={concept.id} onClick={() => addProduct(concept.id)} className="studio-button flex w-full items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.35)] p-2.5 text-left hover:border-[hsl(var(--primary)/.5)]" data-testid={`button-add-product-${concept.id}`}><span className="h-9 w-9 shrink-0 rounded-lg" style={{ backgroundColor: concept.accentColor }} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-[hsl(var(--foreground))]">{concept.name}</span><span className="mt-0.5 block text-[10px] text-[hsl(var(--muted-foreground))]">{concept.category}</span></span><Plus size={15} className="shrink-0 text-[hsl(var(--primary))]" /></button>)}
+            </div>
+          </div>
+
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="04" title="Mix in a color" />
+            <div className="mt-4 flex items-center gap-3">
+              <label className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[hsl(var(--border))]" aria-label="Choose a color">
+                <input type="color" value={colorHex} onChange={(event) => setColorHex(event.target.value)} className="absolute -inset-2 h-16 w-16 cursor-pointer" data-testid="input-board-color" />
+              </label>
+              <div className="min-w-0 flex-1"><label className="text-[9px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]" htmlFor="board-color-label">Color label</label><input id="board-color-label" value={colorLabel} onChange={(event) => setColorLabel(event.target.value)} placeholder="e.g. evening clay" className="mt-1 w-full border-b border-[hsl(var(--border))] bg-transparent py-1 text-xs text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" data-testid="input-board-color-label" /></div>
+            </div>
+            <button type="button" onClick={addColor} className="studio-button mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[hsl(var(--accent))] px-3 py-3 text-xs font-bold text-[hsl(var(--accent-foreground))]" data-testid="button-add-color"><Palette size={15} /> Add color swatch</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
 function NotFound() {
   return <main className="flex min-h-[calc(100dvh-76px)] items-center justify-center px-6 text-center"><div><p className="font-mono-studio text-xs uppercase tracking-[.2em] text-[hsl(var(--accent))]">404 / off the plan</p><h1 className="mt-3 font-display text-5xl text-[hsl(var(--foreground))]">That page isn’t on the cut list.</h1><Link href="/" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-not-found-home">Return to workspace <ArrowRight size={15} /></Link></div></main>;
 }
 
 function Router() {
-  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
+  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/board" component={DesignBoard} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
 }
 
 function App() {

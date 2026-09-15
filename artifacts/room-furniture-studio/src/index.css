@@ -78,67 +78,67 @@
   --elevate-1: rgba(0, 0, 0, 0.03);
   --elevate-2: rgba(0, 0, 0, 0.08);
 
-  --background: red; /*replace with H S L */
+  --background: 42 38% 93%;
 
-  --foreground: red; /*replace with H S L */
+  --foreground: 158 19% 18%;
 
-  --border: red; /*replace with H S L */
+  --border: 37 24% 80%;
 
-  --card: red; /*replace with H S L */
+  --card: 45 43% 97%;
 
-  --card-foreground: red; /*replace with H S L */
+  --card-foreground: 158 19% 18%;
 
-  --card-border: red; /*replace with H S L */
+  --card-border: 37 24% 82%;
 
-  --sidebar: red; /*replace with H S L */
+  --sidebar: 158 20% 18%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --sidebar-foreground: 43 35% 91%;
 
-  --sidebar-border: red; /*replace with H S L */
+  --sidebar-border: 158 16% 28%;
 
-  --sidebar-primary: red; /*replace with H S L */
+  --sidebar-primary: 39 75% 66%;
 
-  --sidebar-primary-foreground: red; /*replace with H S L */
+  --sidebar-primary-foreground: 158 20% 18%;
 
-  --sidebar-accent: red; /*replace with H S L */
+  --sidebar-accent: 158 17% 25%;
 
-  --sidebar-accent-foreground: red; /*replace with H S L */
+  --sidebar-accent-foreground: 43 35% 91%;
 
-  --sidebar-ring: red; /*replace with H S L */
+  --sidebar-ring: 39 75% 66%;
 
-  --popover: red; /*replace with H S L */
+  --popover: 45 43% 97%;
 
-  --popover-foreground: red; /*replace with H S L */
+  --popover-foreground: 158 19% 18%;
 
-  --popover-border: red; /*replace with H S L */
+  --popover-border: 37 24% 82%;
 
-  --primary: red; /*replace with H S L */
+  --primary: 166 33% 35%;
 
-  --primary-foreground: red; /*replace with H S L */
+  --primary-foreground: 43 35% 95%;
 
-  --secondary: red; /*replace with H S L */
+  --secondary: 38 35% 86%;
 
-  --secondary-foreground: red; /*replace with H S L */
+  --secondary-foreground: 158 19% 18%;
 
-  --muted: red; /*replace with H S L */
+  --muted: 40 27% 87%;
 
-  --muted-foreground: red; /*replace with H S L */
+  --muted-foreground: 158 10% 44%;
 
-  --accent: red; /*replace with H S L */
+  --accent: 15 53% 56%;
 
-  --accent-foreground: red; /*replace with H S L */
+  --accent-foreground: 45 43% 97%;
 
-  --destructive: red; /*replace with H S L */
+  --destructive: 4 58% 49%;
 
-  --destructive-foreground: red; /*replace with H S L */
+  --destructive-foreground: 45 43% 97%;
 
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 37 24% 80%;
+  --ring: 166 33% 35%;
+  --chart-1: 166 33% 35%;
+  --chart-2: 15 53% 56%;
+  --chart-3: 39 75% 66%;
+  --chart-4: 93 23% 49%;
+  --chart-5: 26 49% 48%;
 
   --app-font-sans: 'Inter', sans-serif;
   --app-font-serif: Georgia, serif;
@@ -227,68 +227,68 @@
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
 
-  --background: red; /*replace with H S L */
+  --background: 158 22% 11%;
 
-  --foreground: red; /*replace with H S L */
+  --foreground: 43 35% 91%;
 
-  --border: red; /*replace with H S L */
+  --border: 158 15% 28%;
 
-  --card: red; /*replace with H S L */
+  --card: 158 19% 15%;
 
-  --card-foreground: red; /*replace with H S L */
+  --card-foreground: 43 35% 91%;
 
-  --card-border: red; /*replace with H S L */
+  --card-border: 158 15% 28%;
 
-  --sidebar: red; /*replace with H S L */
+  --sidebar: 158 22% 10%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --sidebar-foreground: 43 35% 91%;
 
-  --sidebar-border: red; /*replace with H S L */
+  --sidebar-border: 158 15% 28%;
 
-  --sidebar-primary: red; /*replace with H S L */
+  --sidebar-primary: 39 75% 66%;
 
-  --sidebar-primary-foreground: red; /*replace with H S L */
+  --sidebar-primary-foreground: 158 20% 18%;
 
-  --sidebar-accent: red; /*replace with H S L */
+  --sidebar-accent: 158 17% 25%;
 
-  --sidebar-accent-foreground: red; /*replace with H S L */
+  --sidebar-accent-foreground: 43 35% 91%;
 
-  --sidebar-ring: red; /*replace with H S L */
+  --sidebar-ring: 39 75% 66%;
 
-  --popover: red; /*replace with H S L */
+  --popover: 158 19% 15%;
 
-  --popover-foreground: red; /*replace with H S L */
+  --popover-foreground: 43 35% 91%;
 
-  --popover-border: red; /*replace with H S L */
+  --popover-border: 158 15% 28%;
 
-  --primary: red; /*replace with H S L */
+  --primary: 166 33% 35%;
 
-  --primary-foreground: red; /*replace with H S L */
+  --primary-foreground: 43 35% 95%;
 
-  --secondary: red; /*replace with H S L */
+  --secondary: 158 15% 24%;
 
-  --secondary-foreground: red; /*replace with H S L */
+  --secondary-foreground: 43 35% 91%;
 
-  --muted: red; /*replace with H S L */
+  --muted: 158 15% 24%;
 
-  --muted-foreground: red; /*replace with H S L */
+  --muted-foreground: 43 16% 67%;
 
-  --accent: red; /*replace with H S L */
+  --accent: 15 53% 56%;
 
-  --accent-foreground: red; /*replace with H S L */
+  --accent-foreground: 45 43% 97%;
 
-  --destructive: red; /*replace with H S L */
+  --destructive: 4 58% 49%;
 
-  --destructive-foreground: red; /*replace with H S L */
+  --destructive-foreground: 45 43% 97%;
 
   /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 158 15% 28%;
+  --ring: 39 75% 66%;
+  --chart-1: 166 33% 35%;
+  --chart-2: 15 53% 56%;
+  --chart-3: 39 75% 66%;
+  --chart-4: 93 23% 49%;
+  --chart-5: 26 49% 48%;
 
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
@@ -543,3 +543,20 @@
 }
 .room-floor { box-shadow: inset 0 0 0 1px rgba(37, 56, 47, .13), inset 0 0 70px rgba(38, 60, 48, .08); }
 .material-swatch { background: var(--swatch); }
+
+/* Design board — a paper-and-pin surface that sits inside the workshop system. */
+.board-canvas {
+  background-color: hsl(40 33% 88%);
+  background-image: linear-gradient(135deg, hsl(39 28% 92% / .72), hsl(36 27% 84% / .72)), radial-gradient(hsl(158 19% 18% / .07) .7px, transparent .7px);
+  background-size: auto, 11px 11px;
+  box-shadow: inset 0 0 0 1px hsl(158 19% 18% / .08), inset 0 18px 34px hsl(158 19% 18% / .04);
+}
+.board-paper {
+  box-shadow: 0 10px 22px hsl(158 20% 18% / .1), 0 2px 4px hsl(158 20% 18% / .08);
+  transform: rotate(-.35deg);
+}
+.board-paper:nth-child(3n) { transform: rotate(.55deg); }
+.board-paper:nth-child(4n) { transform: rotate(-.8deg); }
+.board-pin { box-shadow: 0 2px 4px hsl(158 20% 18% / .18); }
+.board-photo { aspect-ratio: 4 / 3; }
+.board-saved { animation: studio-fade .35s ease both; }
