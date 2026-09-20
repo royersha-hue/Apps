@@ -579,3 +579,89 @@
 .board-pin { box-shadow: 0 2px 4px hsl(158 20% 18% / .18); }
 .board-photo { aspect-ratio: 4 / 3; }
 .board-saved { animation: studio-fade .35s ease both; }
+
+.board-print-sheet { display: none; }
+.board-print-header h1 {
+  margin: 10px 0 8px;
+  color: hsl(158 33% 25%);
+  font-family: var(--app-font-serif);
+  font-size: 42px;
+  letter-spacing: -.04em;
+}
+.board-print-kicker {
+  margin: 0;
+  color: hsl(15 53% 43%);
+  font-family: var(--app-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .18em;
+}
+.board-print-summary,
+.board-print-card p,
+.board-print-card small {
+  color: hsl(158 12% 40%);
+  font-size: 11px;
+}
+.board-print-summary { margin: 0 0 22px; }
+.board-print-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.board-print-card {
+  break-inside: avoid;
+  border: 1px solid hsl(158 19% 18% / .14);
+  border-radius: 10px;
+  padding: 10px;
+}
+.board-print-card img,
+.board-print-swatch,
+.board-print-product {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.board-print-swatch { border: 1px solid hsl(158 19% 18% / .12); }
+.board-print-product span {
+  display: block;
+  width: 30%;
+  height: 28%;
+  border: 2px solid hsl(158 19% 18% / .28);
+  border-radius: 4px;
+}
+.board-print-card h2 {
+  margin: 10px 0 3px;
+  color: hsl(158 33% 25%);
+  font-size: 13px;
+  line-height: 1.25;
+}
+.board-print-card p { margin: 0; }
+.board-print-card small {
+  display: block;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+  font-size: 8px;
+}
+.board-print-empty {
+  margin-top: 40px;
+  color: hsl(158 12% 40%);
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .board-print-sheet,
+  .board-print-sheet * { visibility: visible !important; }
+  .board-print-sheet {
+    display: block;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    background: #fff;
+  }
+}

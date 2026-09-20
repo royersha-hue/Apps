@@ -13,6 +13,8 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  Download,
+  FileImage,
   Hammer,
   ImagePlus,
   Layers3,
@@ -32,6 +34,7 @@ import {
   Scissors,
   Sparkles,
   Trash2,
+  Printer,
   UserRound,
   X,
 } from 'lucide-react';
@@ -42,7 +45,6 @@ import {
   useLocation,
   Router as WouterRouter,
 } from 'wouter';
-
 const queryClient = new QueryClient();
 
 type RoomType = 'Living room' | 'Bedroom' | 'Entryway' | 'Home office';
@@ -342,6 +344,16 @@ function writeBoard(board: DesignBoard): boolean {
   } catch {
     return false;
   }
+}
+
+function escapeXml(value: string) {
+  return value.replace(/[<>&'"]/g, (character) => ({
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    "'": '&apos;',
+    '"': '&quot;',
+  }[character] ?? character));
 }
 
 const starterThreads: ClientThread[] = [
@@ -886,6 +898,7 @@ function DesignBoard() {
   const [colorLabel, setColorLabel] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     const stored = readBoard();
@@ -977,8 +990,19 @@ function DesignBoard() {
     window.setTimeout(() => setSaveMessage(''), 3000);
   };
 
+  const downloadBoardImage = () => {
+    triggerBoardImageDownload(board);
+    setExportOpen(false);
+  };
+
+  const printBoard = () => {
+    setExportOpen(false);
+    window.setTimeout(() => window.print(), 60);
+  };
+
   return (
-    <main className="mx-auto max-w-[1480px] px-4 pb-12 pt-7 sm:px-6 md:px-9 md:pt-10">
+    <>
+      <main className="mx-auto max-w-[1480px] px-4 pb-12 pt-7 sm:px-6 md:px-9 md:pt-10">
       <div className="studio-fade mb-8 flex flex-col justify-between gap-5 border-b border-[hsl(var(--border))] pb-7 lg:flex-row lg:items-end">
         <div>
           <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><Palette size={13} /> Make a visual note</div>
@@ -989,10 +1013,36 @@ function DesignBoard() {
           <label className="sr-only" htmlFor="board-name">Board name</label>
           <input id="board-name" value={board.name} onChange={(event) => setBoard({ ...board, name: event.target.value })} className="min-w-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card)/.7)] px-3 py-3 text-sm font-semibold text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))] sm:w-56" placeholder="Board name" data-testid="input-board-name" />
           <button type="button" onClick={saveCurrentBoard} className="studio-button flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-save-board"><Save size={16} /> Save board</button>
+          <button type="button" onClick={() => setExportOpen(true)} className="studio-button flex items-center justify-center gap-2 rounded-xl border border-[hsl(var(--primary)/.4)] bg-[hsl(var(--card)/.7)] px-4 py-3 text-sm font-bold text-[hsl(var(--primary))]" data-testid="button-export-board"><Download size={16} /> Export board</button>
         </div>
       </div>
 
       {saveMessage && <div className={`board-saved mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${saveMessage.startsWith('Board') ? 'border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] text-[hsl(158_33%_28%)]' : 'border-[hsl(var(--destructive)/.35)] bg-[hsl(var(--destructive)/.08)] text-[hsl(var(--destructive))]'}`} role="status" data-testid="status-board-save">{saveMessage.startsWith('Board') ? <Check size={16} /> : <CircleHelp size={16} />}{saveMessage}</div>}
+
+      {exportOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[hsl(158_20%_18%/.5)] p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="export-board-title" data-testid="dialog-export-board">
+          <div className="studio-card w-full max-w-lg rounded-2xl p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><FileImage size={14} /> Share your visual note</div>
+                <h2 id="export-board-title" className="font-display text-3xl tracking-[-.03em] text-[hsl(var(--foreground))]">Export {board.name.trim() || 'this board'}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">Choose a format for the board as it is now. Exporting does not change your local board.</p>
+              </div>
+              <button type="button" onClick={() => setExportOpen(false)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]" aria-label="Close export options" data-testid="button-close-export-board"><X size={17} /></button>
+            </div>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <button type="button" onClick={downloadBoardImage} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)]" data-testid="button-download-board-image">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><Download size={17} /></span>
+                <span><span className="block text-sm font-bold text-[hsl(var(--foreground))]">Download image</span><span className="mt-1 block text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">A crisp, self-contained SVG with photos, labels, references, and swatches.</span></span>
+              </button>
+              <button type="button" onClick={printBoard} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)]" data-testid="button-print-board">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(39_75%_66%/.16)] text-[hsl(var(--accent))]"><Printer size={17} /></span>
+                <span><span className="block text-sm font-bold text-[hsl(var(--foreground))]">Print / save PDF</span><span className="mt-1 block text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">Use your browser’s print dialog to save a clean, printable board as a PDF.</span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
         <section className="studio-rise studio-card overflow-hidden rounded-2xl" aria-label="Design board canvas">
@@ -1103,8 +1153,59 @@ function DesignBoard() {
          <div className="flex items-start gap-2 border-t border-[hsl(var(--border))] bg-[hsl(var(--muted)/.45)] px-5 py-3 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]"><CircleHelp size={13} className="mt-0.5 shrink-0 text-[hsl(var(--accent))]" /> CAD prices are the listed prices in the catalog and may change with retailer availability, promotions, or location.</div>
        </section>
      </main>
+      <BoardPrintSheet board={board} />
+    </>
    );
  }
+
+function BoardPrintSheet({ board }: { board: DesignBoard }) {
+  const title = board.name.trim() || 'Untitled moodboard';
+  return (
+    <section className="board-print-sheet" aria-label="Printable design board">
+      <header className="board-print-header">
+        <p className="board-print-kicker">ROOM / FURNITURE / STUDIO</p>
+        <h1>{title}</h1>
+        <p className="board-print-summary">{board.items.length} {board.items.length === 1 ? 'piece' : 'pieces'} · Exported {new Date().toLocaleDateString('en-CA')}</p>
+      </header>
+      {board.items.length === 0 ? (
+        <p className="board-print-empty">This board is ready for its first reference.</p>
+      ) : (
+        <div className="board-print-grid">
+          {board.items.map((item) => {
+            if (item.type === 'photo') {
+              return <article key={item.id} className="board-print-card"><img src={item.src} alt={item.fileName} /><h2>{item.fileName || 'Room photo'}</h2><p>Room photo</p></article>;
+            }
+            if (item.type === 'color') {
+              return <article key={item.id} className="board-print-card"><div className="board-print-swatch" style={{ backgroundColor: item.hex }} /><h2>{item.label || 'Untitled color'}</h2><p>{item.hex.toUpperCase()}</p></article>;
+            }
+            if (item.type === 'product') {
+              const product = concepts.find((concept) => concept.id === item.conceptId);
+              if (!product) return null;
+              return <article key={item.id} className="board-print-card">
+                <div className="board-print-product" style={{ backgroundColor: `${product.accentColor}22` }}>
+                  <span style={{ backgroundColor: product.accentColor }} />
+                </div>
+                <h2>{product.name}</h2>
+                <p>{product.category} · {product.finish}</p>
+                <small>Studio concept reference</small>
+              </article>;
+            }
+            const product = shopProducts.find((piece) => piece.id === item.productId);
+            if (!product) return null;
+            return <article key={item.id} className="board-print-card">
+              <div className="board-print-product" style={{ backgroundColor: `${product.swatch}22` }}>
+                <span style={{ backgroundColor: product.swatch }} />
+              </div>
+              <h2>{product.name}</h2>
+              <p>{product.retailer} · {formatCad(product.price)}</p>
+              <small>{product.url}</small>
+            </article>;
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function ClientMessages() {
   const [threads, setThreads] = useState<ClientThread[]>([]);
@@ -1284,3 +1385,153 @@ function App() {
 }
 
 export default App;
+
+function triggerBoardImageDownload(board: DesignBoard) {
+  const svg = buildBoardSvg(board);
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${(board.name.trim() || 'untitled-moodboard').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'untitled-moodboard'}.svg`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function svgTextLines(value: string, x: number, y: number, maxCharacters: number, className: string, lineHeight = 24) {
+  return wrapSvgText(value, maxCharacters)
+    .map((line, index) => `<text x="${x}" y="${y + index * lineHeight}" class="${className}">${escapeXml(line)}</text>`)
+    .join('');
+}
+
+function buildBoardSvg(board: DesignBoard) {
+  const columns = 3;
+  const cardWidth = 464;
+  const cardHeight = 318;
+  const columnGap = 28;
+  const rowGap = 28;
+  const padding = 80;
+  const rows = Math.max(1, Math.ceil(board.items.length / columns));
+  const height = 310 + rows * cardHeight + (rows - 1) * rowGap + 110;
+  const title = board.name.trim() || 'Untitled moodboard';
+  const photoCount = board.items.filter((item) => item.type === 'photo').length;
+  const productCount = board.items.filter((item) => item.type === 'product' || item.type === 'buyable-product').length;
+  const colorCount = board.items.filter((item) => item.type === 'color').length;
+  const summary = `${board.items.length} pieces  ·  ${photoCount} photos  ·  ${productCount} references  ·  ${colorCount} swatches`;
+
+  const cards = board.items.map((item, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = padding + column * (cardWidth + columnGap);
+    const y = 260 + row * (cardHeight + rowGap);
+    const imageX = x + 22;
+    const imageY = y + 22;
+    const imageWidth = cardWidth - 44;
+    const imageHeight = 190;
+    const textX = x + 22;
+
+    if (item.type === 'photo') {
+      return `<g>
+        <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
+        <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
+        <image href="${escapeXml(item.src)}" x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" preserveAspectRatio="xMidYMid slice"/>
+        ${svgTextLines(item.fileName || 'Room photo', textX, y + 244, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 288}" class="eyebrow">ROOM PHOTO</text>
+      </g>`;
+    }
+
+    if (item.type === 'color') {
+      return `<g>
+        <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
+        <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
+        <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(item.hex)}" class="swatch-border"/>
+        ${svgTextLines(item.label || 'Untitled color', textX, y + 244, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(item.hex.toUpperCase())}</text>
+      </g>`;
+    }
+
+    if (item.type === 'product') {
+      const product = concepts.find((concept) => concept.id === item.conceptId);
+      if (!product) return '';
+      const accent = product.accentColor;
+      const detail = `${product.category}  ·  ${product.finish}`;
+      return `<g>
+        <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
+        <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
+        <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
+        <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
+        <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
+        ${svgTextLines(product.name, textX, y + 244, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(detail)}</text>
+        <text x="${x + cardWidth - 22}" y="${y + 288}" text-anchor="end" class="reference">Studio concept reference</text>
+      </g>`;
+    }
+
+    const product = shopProducts.find((piece) => piece.id === item.productId);
+    if (!product) return '';
+    const accent = product.swatch;
+    const detail = `${product.retailer}  ·  ${formatCad(product.price)}`;
+    const reference = product.url;
+    return `<g>
+      <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
+      <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
+      <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
+      <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
+      <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
+      ${svgTextLines(product.name, textX, y + 244, 49, 'title', 24)}
+      <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(detail)}</text>
+      <text x="${x + cardWidth - 22}" y="${y + 288}" text-anchor="end" class="reference">${escapeXml(reference)}</text>
+    </g>`;
+  }).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${height}" viewBox="0 0 1600 ${height}">
+    <defs>
+      <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f5efe2"/>
+        <stop offset="1" stop-color="#e7ddca"/>
+      </linearGradient>
+      <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+        <path d="M 22 0 L 0 0 0 22" fill="none" stroke="#25382f" stroke-opacity=".07" stroke-width="1"/>
+      </pattern>
+      <style>
+        .paper { fill: url(#paper); }
+        .grid { fill: url(#grid); }
+        .card { fill: #fbf8ef; stroke: #25382f; stroke-opacity: .14; stroke-width: 2; }
+        .pin { fill: #c8795c; }
+        .swatch-border { stroke: #25382f; stroke-opacity: .14; stroke-width: 2; }
+        .kicker { fill: #9f5f4b; font: 700 18px 'Arial', sans-serif; letter-spacing: 4px; }
+        .name { fill: #25382f; font: 700 62px Georgia, serif; letter-spacing: -2px; }
+        .summary { fill: #5e6b63; font: 400 20px 'Arial', sans-serif; }
+        .title { fill: #25382f; font: 700 22px 'Arial', sans-serif; }
+        .eyebrow { fill: #68756d; font: 700 13px 'Arial', sans-serif; letter-spacing: 2px; }
+        .reference { fill: #68756d; font: 400 11px 'Arial', sans-serif; }
+        .footer { fill: #68756d; font: 400 16px 'Arial', sans-serif; }
+      </style>
+    </defs>
+    <rect width="1600" height="${height}" class="paper"/>
+    <rect width="1600" height="${height}" class="grid"/>
+    <text x="${padding}" y="76" class="kicker">ROOM / FURNITURE / STUDIO</text>
+    <text x="${padding}" y="156" class="name">${escapeXml(title)}</text>
+    <text x="${padding}" y="204" class="summary">${escapeXml(summary)}</text>
+    ${cards}
+    <text x="${padding}" y="${height - 42}" class="footer">A visual note from Room / Furniture / Studio  ·  ${escapeXml(new Date().toLocaleDateString('en-CA'))}</text>
+  </svg>`;
+}
+
+function wrapSvgText(value: string, maxCharacters: number) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  words.forEach((word) => {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxCharacters && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  });
+  if (line) lines.push(line);
+  return lines.length > 0 ? lines : [''];
+}
