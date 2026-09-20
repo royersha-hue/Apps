@@ -9,6 +9,7 @@ import {
   Box,
   Camera,
   Check,
+  CheckCheck,
   ChevronRight,
   CircleHelp,
   Clock3,
@@ -17,17 +18,20 @@ import {
   Layers3,
   LayoutDashboard,
   Menu,
+  MessageCircle,
   Palette,
   Paintbrush,
   Plus,
   Minus,
   ExternalLink,
+  Send,
   ShoppingBag,
   Ruler,
   Save,
   Scissors,
   Sparkles,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
 import {
@@ -100,6 +104,23 @@ type DesignBoard = {
   name: string;
   items: BoardItem[];
   createdAt: string;
+  updatedAt: string;
+};
+
+type ClientMessage = {
+  id: string;
+  author: 'you' | 'client';
+  body: string;
+  sentAt: string;
+  read: boolean;
+};
+
+type ClientThread = {
+  id: string;
+  clientName: string;
+  projectName: string;
+  status: 'active' | 'waiting';
+  messages: ClientMessage[];
   updatedAt: string;
 };
 
@@ -322,12 +343,75 @@ function writeBoard(board: DesignBoard): boolean {
   }
 }
 
+const starterThreads: ClientThread[] = [
+  {
+    id: 'thread-maya-maple-street',
+    clientName: 'Maya Chen',
+    projectName: 'Maple Street living room',
+    status: 'waiting',
+    updatedAt: '2026-09-18T16:10:00.000Z',
+    messages: [
+      {
+        id: 'message-maya-1',
+        author: 'client',
+        body: 'The low console direction feels right. Could we keep the walkway to the window as open as possible?',
+        sentAt: '2026-09-18T15:42:00.000Z',
+        read: false,
+      },
+      {
+        id: 'message-maya-2',
+        author: 'you',
+        body: 'Absolutely. I kept the piece shallow and pulled the visual weight toward the north wall. I’ll update the board with one lighter finish option next.',
+        sentAt: '2026-09-18T16:10:00.000Z',
+        read: true,
+      },
+    ],
+  },
+  {
+    id: 'thread-jon-office',
+    clientName: 'Jon Bell',
+    projectName: 'South room office',
+    status: 'active',
+    updatedAt: '2026-09-17T13:25:00.000Z',
+    messages: [
+      {
+        id: 'message-jon-1',
+        author: 'you',
+        body: 'I added the maker desk study to the board. The open base should keep the room feeling light.',
+        sentAt: '2026-09-17T13:25:00.000Z',
+        read: true,
+      },
+    ],
+  },
+];
+
+function readClientThreads(): ClientThread[] {
+  try {
+    const raw = window.localStorage.getItem('room-furniture-studio-client-messages');
+    if (!raw) return starterThreads;
+    const parsed = JSON.parse(raw) as ClientThread[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : starterThreads;
+  } catch {
+    return starterThreads;
+  }
+}
+
+function writeClientThreads(threads: ClientThread[]): boolean {
+  try {
+    window.localStorage.setItem('room-furniture-studio-client-messages', JSON.stringify(threads));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function AppShell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navItems = [
     { href: '/', label: 'Workspace', icon: LayoutDashboard },
     { href: '/board', label: 'Design board', icon: Palette },
+    { href: '/messages', label: 'Client messages', icon: MessageCircle },
     { href: '/shop', label: 'Shop pieces', icon: ShoppingBag },
     { href: '/saved', label: 'Saved projects', icon: Bookmark },
     { href: '/materials', label: 'Materials library', icon: Layers3 },
@@ -982,12 +1066,177 @@ function DesignBoard() {
    );
  }
 
+function ClientMessages() {
+  const [threads, setThreads] = useState<ClientThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState('');
+  const [draft, setDraft] = useState('');
+  const [newClientName, setNewClientName] = useState('');
+  const [newProjectName, setNewProjectName] = useState('');
+  const [showNewThread, setShowNewThread] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const storedThreads = readClientThreads();
+    setThreads(storedThreads);
+    setActiveThreadId(storedThreads[0]?.id ?? '');
+    setReady(true);
+  }, []);
+
+  const activeThread = threads.find((thread) => thread.id === activeThreadId) ?? threads[0];
+  const unreadCount = threads.reduce((total, thread) => total + thread.messages.filter((message) => message.author === 'client' && !message.read).length, 0);
+
+  const commitThreads = (nextThreads: ClientThread[], message?: string) => {
+    setThreads(nextThreads);
+    if (message) {
+      setNotice(writeClientThreads(nextThreads) ? message : 'Messages could not be saved in this browser.');
+      window.setTimeout(() => setNotice(''), 2800);
+    } else {
+      writeClientThreads(nextThreads);
+    }
+  };
+
+  const selectThread = (threadId: string) => {
+    setActiveThreadId(threadId);
+    const nextThreads = threads.map((thread) => thread.id === threadId
+      ? { ...thread, messages: thread.messages.map((message) => ({ ...message, read: true })) }
+      : thread);
+    if (nextThreads.some((thread, index) => thread.messages.length !== threads[index]?.messages.length || thread.messages.some((message, messageIndex) => message.read !== threads[index]?.messages[messageIndex]?.read))) {
+      commitThreads(nextThreads);
+    }
+  };
+
+  const sendMessage = () => {
+    const body = draft.trim();
+    if (!body || !activeThread) return;
+    const now = new Date().toISOString();
+    const nextThreads = threads.map((thread) => thread.id === activeThread.id
+      ? {
+          ...thread,
+          status: 'waiting' as const,
+          updatedAt: now,
+          messages: [...thread.messages, { id: `message-${Date.now()}`, author: 'you' as const, body, sentAt: now, read: true }],
+        }
+      : thread);
+    commitThreads(nextThreads, 'Message saved to this conversation.');
+    setDraft('');
+  };
+
+  const createThread = () => {
+    const clientName = newClientName.trim();
+    const projectName = newProjectName.trim();
+    if (!clientName || !projectName) return;
+    const now = new Date().toISOString();
+    const thread: ClientThread = {
+      id: `thread-${Date.now()}`,
+      clientName,
+      projectName,
+      status: 'active',
+      updatedAt: now,
+      messages: [],
+    };
+    commitThreads([thread, ...threads], 'New client conversation created.');
+    setActiveThreadId(thread.id);
+    setNewClientName('');
+    setNewProjectName('');
+    setShowNewThread(false);
+  };
+
+  const sendQuickReply = (body: string) => {
+    setDraft(body);
+  };
+
+  if (!ready || !activeThread) return <main className="mx-auto w-full max-w-[1480px] px-5 py-12 md:px-9"><div className="animate-pulse space-y-5"><div className="h-24 rounded-2xl bg-[hsl(var(--muted))]" /><div className="h-[620px] rounded-2xl bg-[hsl(var(--muted))]" /></div></main>;
+
+  return (
+    <main className="mx-auto max-w-[1480px] px-4 pb-12 pt-7 sm:px-6 md:px-9 md:pt-10">
+      <div className="studio-fade mb-8 flex flex-col justify-between gap-5 border-b border-[hsl(var(--border))] pb-7 lg:flex-row lg:items-end">
+        <div>
+          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[hsl(var(--accent))]"><MessageCircle size={13} /> Keep the work moving</div>
+          <h1 className="font-display text-[clamp(2.5rem,5vw,4.7rem)] leading-[.95] tracking-[-.05em] text-[hsl(var(--foreground))]">Client messages</h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[hsl(var(--muted-foreground))]">A quiet place to talk through decisions, share progress, and keep every room study close to the conversation.</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="hidden text-right sm:block"><div className="text-[10px] font-bold uppercase tracking-[.17em] text-[hsl(var(--muted-foreground))]">Open conversations</div><div className="mt-1 text-sm font-semibold text-[hsl(var(--foreground))]">{threads.length} {threads.length === 1 ? 'client' : 'clients'}{unreadCount > 0 ? ` · ${unreadCount} unread` : ''}</div></div>
+          <button type="button" onClick={() => setShowNewThread((current) => !current)} className="studio-button flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-new-client-message"><Plus size={16} /> New conversation</button>
+        </div>
+      </div>
+
+      {notice && <div className={`board-saved mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${notice.includes('could not') ? 'border-[hsl(var(--destructive)/.35)] bg-[hsl(var(--destructive)/.08)] text-[hsl(var(--destructive))]' : 'border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] text-[hsl(158_33%_28%)]'}`} role="status" data-testid="status-message-save"><Check size={16} />{notice}</div>}
+
+      {showNewThread && (
+        <section className="studio-card studio-rise mb-5 rounded-2xl p-5" aria-label="New client conversation">
+          <div className="flex items-start justify-between gap-4">
+            <div><SectionKicker number="01" title="Start a conversation" /><p className="mt-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Give the thread a client and project name so it stays easy to find later.</p></div>
+            <button type="button" onClick={() => setShowNewThread(false)} className="rounded-lg p-2 text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]" aria-label="Close new conversation form" data-testid="button-close-new-conversation"><X size={16} /></button>
+          </div>
+          <div className="mt-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]">
+            <label className="text-[10px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">Client name<input value={newClientName} onChange={(event) => setNewClientName(event.target.value)} placeholder="e.g. Avery Morgan" className="mt-2 w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.6)] px-3 py-3 text-xs font-semibold normal-case tracking-normal text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" data-testid="input-new-client-name" /></label>
+            <label className="text-[10px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">Project name<input value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} placeholder="e.g. Cedar Avenue entryway" className="mt-2 w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.6)] px-3 py-3 text-xs font-semibold normal-case tracking-normal text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" data-testid="input-new-project-name" /></label>
+            <button type="button" onClick={createThread} disabled={!newClientName.trim() || !newProjectName.trim()} className="studio-button self-end rounded-xl bg-[hsl(var(--accent))] px-4 py-3 text-xs font-bold text-[hsl(var(--accent-foreground))] disabled:cursor-not-allowed disabled:opacity-45" data-testid="button-create-conversation">Create thread</button>
+          </div>
+        </section>
+      )}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[300px_minmax(0,1fr)_260px]">
+        <aside className="studio-card studio-rise overflow-hidden rounded-2xl" aria-label="Client conversations">
+          <div className="border-b border-[hsl(var(--border))] px-5 py-4"><SectionKicker number="02" title="Conversations" /><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">Your client threads, in one place.</p></div>
+          <div className="p-3">
+            {threads.map((thread) => {
+              const lastMessage = thread.messages[thread.messages.length - 1];
+              const unread = thread.messages.filter((message) => message.author === 'client' && !message.read).length;
+              return <button type="button" key={thread.id} onClick={() => selectThread(thread.id)} className={`studio-button w-full rounded-xl p-3 text-left ${activeThread.id === thread.id ? 'bg-[hsl(166_33%_35%/.1)] ring-1 ring-[hsl(var(--primary)/.28)]' : 'hover:bg-[hsl(var(--muted)/.7)]'}`} data-testid={`button-client-thread-${thread.id}`}>
+                <div className="flex items-start gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[hsl(39_75%_66%/.22)] text-[hsl(158_33%_28%)]"><UserRound size={16} /></span><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold text-[hsl(var(--foreground))]">{thread.clientName}</span>{unread > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[hsl(var(--accent))] px-1 text-[10px] font-bold text-[hsl(var(--accent-foreground))]">{unread}</span>}</span><span className="mt-1 block truncate text-[10px] text-[hsl(var(--muted-foreground))]">{thread.projectName}</span><span className="mt-2 block truncate text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">{lastMessage?.body ?? 'No messages yet — start the thread.'}</span></span></div>
+              </button>;
+            })}
+          </div>
+          <div className="border-t border-[hsl(var(--border))] bg-[hsl(var(--muted)/.35)] px-5 py-3 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]"><MessageCircle size={13} className="mr-1 inline text-[hsl(var(--accent))]" /> Conversations are saved in this browser.</div>
+        </aside>
+
+        <section className="studio-card studio-rise studio-delay-1 overflow-hidden rounded-2xl" aria-label={`Conversation with ${activeThread.clientName}`}>
+          <div className="flex items-center justify-between gap-4 border-b border-[hsl(var(--border))] px-5 py-4">
+            <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[hsl(166_33%_35%/.13)] text-[hsl(var(--primary))]"><UserRound size={18} /></span><div className="min-w-0"><h2 className="truncate font-display text-2xl leading-none text-[hsl(var(--foreground))]" data-testid="text-active-client">{activeThread.clientName}</h2><p className="mt-1 truncate text-[10px] font-semibold uppercase tracking-[.12em] text-[hsl(var(--muted-foreground))]">{activeThread.projectName}</p></div></div>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.14em] ${activeThread.status === 'waiting' ? 'bg-[hsl(39_75%_66%/.2)] text-[hsl(26_49%_42%)]' : 'bg-[hsl(93_23%_49%/.14)] text-[hsl(158_33%_28%)]'}`}>{activeThread.status === 'waiting' ? 'Awaiting reply' : 'Active'}</span>
+          </div>
+          <div className="min-h-[430px] max-h-[560px] space-y-5 overflow-y-auto bg-[hsl(var(--background)/.25)] px-4 py-5 sm:px-6" data-testid="message-list">
+            {activeThread.messages.length === 0 ? <div className="flex min-h-[360px] flex-col items-center justify-center text-center"><div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[hsl(39_75%_66%/.16)] text-[hsl(var(--accent))]"><MessageCircle size={24} /></div><h3 className="font-display text-2xl text-[hsl(var(--foreground))]">A fresh thread.</h3><p className="mt-2 max-w-xs text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Send the first note to open the conversation around this project.</p></div> : activeThread.messages.map((message) => {
+              const fromYou = message.author === 'you';
+              return <div key={message.id} className={`flex ${fromYou ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[86%] sm:max-w-[72%] ${fromYou ? 'items-end' : 'items-start'} flex flex-col`}><div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${fromYou ? 'rounded-br-md bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]' : 'rounded-bl-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))]'}`}>{message.body}</div><div className={`mt-1.5 flex items-center gap-1.5 text-[10px] text-[hsl(var(--muted-foreground))] ${fromYou ? 'justify-end' : ''}`}>{new Date(message.sentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}{fromYou && <CheckCheck size={13} className="text-[hsl(var(--primary))]" />}</div></div></div>;
+            })}
+          </div>
+          <div className="border-t border-[hsl(var(--border))] p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap gap-2">
+              {['I’ll send an updated direction today.', 'Can we confirm the room dimensions?', 'Would you like to compare one more finish?'].map((reply) => <button type="button" key={reply} onClick={() => sendQuickReply(reply)} className="rounded-full border border-[hsl(var(--border))] px-3 py-1.5 text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary)/.45)] hover:text-[hsl(var(--primary))]" data-testid={`button-quick-reply-${reply.slice(0, 8).replaceAll(' ', '-').toLowerCase()}`}>{reply}</button>)}
+            </div>
+            <div className="flex items-end gap-2 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.55)] p-2 focus-within:border-[hsl(var(--primary))]">
+              <label className="sr-only" htmlFor="message-draft">Write a message</label>
+              <textarea id="message-draft" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} rows={2} placeholder={`Write to ${activeThread.clientName}…`} className="min-h-[52px] flex-1 resize-none bg-transparent px-2 py-1 text-sm leading-relaxed text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))]" data-testid="input-message-draft" />
+              <button type="button" onClick={sendMessage} disabled={!draft.trim()} className="studio-button flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message" data-testid="button-send-message"><Send size={16} /></button>
+            </div>
+            <p className="mt-2 text-[10px] text-[hsl(var(--muted-foreground))]">Press Enter to send · Shift + Enter for a new line</p>
+          </div>
+        </section>
+
+        <aside className="studio-rise studio-delay-2 space-y-4" aria-label="Conversation context">
+          <div className="studio-card rounded-2xl p-5">
+            <SectionKicker number="03" title="Project context" />
+            <div className="mt-4 rounded-xl bg-[hsl(var(--muted)/.65)] p-4"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-[hsl(var(--muted-foreground))]">Working on</p><p className="mt-2 font-display text-2xl leading-tight text-[hsl(var(--foreground))]">{activeThread.projectName}</p><p className="mt-2 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Keep the conversation close to the room study, visual references, and pieces you are considering together.</p></div>
+            <Link href="/board" className="studio-button mt-4 flex items-center justify-between rounded-xl border border-[hsl(var(--border))] px-3 py-3 text-xs font-bold text-[hsl(var(--primary))] no-underline hover:border-[hsl(var(--primary)/.45)]" data-testid="link-message-board"><span className="flex items-center gap-2"><Palette size={15} /> Open design board</span><ChevronRight size={14} /></Link>
+            <Link href="/" className="studio-button mt-2 flex items-center justify-between rounded-xl border border-[hsl(var(--border))] px-3 py-3 text-xs font-bold text-[hsl(var(--primary))] no-underline hover:border-[hsl(var(--primary)/.45)]" data-testid="link-message-workspace"><span className="flex items-center gap-2"><Ruler size={15} /> Open workspace</span><ChevronRight size={14} /></Link>
+          </div>
+          <div className="rounded-2xl bg-[hsl(158_33%_25%)] p-5 text-[hsl(43_35%_91%)]"><div className="flex items-center gap-2 text-xs font-bold text-[hsl(39_75%_70%)]"><CircleHelp size={15} /> Keep it clear</div><p className="mt-3 text-xs leading-relaxed text-[hsl(43_20%_75%)]">Share one decision at a time, ask for a concrete reaction, and leave the next step easy to answer.</p></div>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
 function NotFound() {
   return <main className="flex min-h-[calc(100dvh-76px)] items-center justify-center px-6 text-center"><div><p className="font-mono-studio text-xs uppercase tracking-[.2em] text-[hsl(var(--accent))]">404 / off the plan</p><h1 className="mt-3 font-display text-5xl text-[hsl(var(--foreground))]">That page isn’t on the cut list.</h1><Link href="/" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-not-found-home">Return to workspace <ArrowRight size={15} /></Link></div></main>;
 }
 
 function Router() {
-  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/board" component={DesignBoard} /><Route path="/shop" component={ShopPieces} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
+  return <AppShell><ErrorBoundary resetKey={window.location.pathname}><Switch><Route path="/" component={Workspace} /><Route path="/board" component={DesignBoard} /><Route path="/messages" component={ClientMessages} /><Route path="/shop" component={ShopPieces} /><Route path="/saved" component={SavedProjects} /><Route path="/materials" component={MaterialsLibrary} /><Route component={NotFound} /></Switch></ErrorBoundary></AppShell>;
 }
 
 function App() {

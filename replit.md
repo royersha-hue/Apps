@@ -26,6 +26,7 @@ Room Furniture Studio helps people plan custom interior furniture for any room i
 - `artifacts/room-furniture-studio/src/index.css` — shared visual theme, typography, color tokens, blueprint grid, and motion.
 - `artifacts/room-furniture-studio/src/components/` — reusable UI primitives from the scaffold.
 - `/board` — local moodboard for device photos, furniture concepts, and custom color swatches.
+- `/messages` — local client conversation board with threads, unread state, quick replies, and message persistence.
 - `/shop` — curated buyable furniture catalog with retailer links and CAD prices.
 
 ## Architecture decisions
@@ -43,6 +44,7 @@ Room Furniture Studio helps people plan custom interior furniture for any room i
 - Build sheet with footprint, height, materials, estimated cost, and build time.
 - Saved projects shelf and materials library.
 - Design board with camera-friendly photo capture, concept references, color swatches, and browser persistence.
+- Client messaging board with multiple project threads, unread client messages, new conversations, quick replies, and browser persistence.
 - Buyable furniture catalog with add-to-board actions and official retailer links.
 - Project price list that groups quantities, calculates line totals, and shows a CAD grand total.
 
