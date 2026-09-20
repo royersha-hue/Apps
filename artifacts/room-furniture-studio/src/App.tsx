@@ -28,6 +28,7 @@ import {
   ShoppingBag,
   Ruler,
   Save,
+  Search,
   Scissors,
   Sparkles,
   Trash2,
@@ -749,7 +750,11 @@ function materialDescription(material: string) {
 function ShopPieces() {
   const [addedProductId, setAddedProductId] = useState('');
   const [filter, setFilter] = useState<'all' | ShopCategory>('all');
+  const [marketplaceQuery, setMarketplaceQuery] = useState('used furniture');
+  const [marketplaceLocation, setMarketplaceLocation] = useState('');
   const visibleProducts = filter === 'all' ? shopProducts : shopProducts.filter((product) => product.category === filter);
+  const marketplaceSearchPhrase = [marketplaceQuery.trim() || 'used furniture', marketplaceLocation.trim()].filter(Boolean).join(' ');
+  const marketplaceUrl = `https://www.facebook.com/marketplace/search?query=${encodeURIComponent(marketplaceSearchPhrase)}`;
 
   const addToBoard = (productId: string) => {
     const stored = readBoard();
@@ -803,6 +808,41 @@ function ShopPieces() {
         </div>
         <span className="font-mono-studio text-[10px] uppercase tracking-[.14em] text-[hsl(var(--muted-foreground))]" data-testid="text-shop-result-count">{visibleProducts.length} pieces</span>
       </div>
+
+      <section className="studio-card studio-rise mt-6 overflow-hidden rounded-2xl" aria-label="Search Facebook Marketplace">
+        <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><Search size={20} /></div>
+              <div>
+                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-[hsl(var(--accent))]"><span>More ways to find it</span><span className="rounded-full bg-[hsl(39_75%_66%/.2)] px-2 py-0.5 text-[8px] text-[hsl(26_49%_42%)]">Live search</span></div>
+                <h2 className="mt-2 font-display text-3xl tracking-[-.03em] text-[hsl(var(--foreground))]">Look on Facebook Marketplace.</h2>
+                <p className="mt-2 max-w-xl text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">Search local listings for pieces with good bones, then bring the find back to your project board manually. Marketplace results depend on your account and location.</p>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+              <label className="text-[9px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">What are you looking for?<input value={marketplaceQuery} onChange={(event) => setMarketplaceQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') window.open(marketplaceUrl, '_blank', 'noopener,noreferrer'); }} className="mt-2 w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.55)] px-3 py-3 text-xs font-semibold normal-case tracking-normal text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" placeholder="e.g. solid wood dresser" data-testid="input-marketplace-query" /></label>
+              <label className="text-[9px] font-bold uppercase tracking-[.15em] text-[hsl(var(--muted-foreground))]">Your area<input value={marketplaceLocation} onChange={(event) => setMarketplaceLocation(event.target.value)} className="mt-2 w-full rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.55)] px-3 py-3 text-xs font-semibold normal-case tracking-normal text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))]" placeholder="e.g. Edmonton, AB" data-testid="input-marketplace-location" /></label>
+              <a href={marketplaceUrl} target="_blank" rel="noreferrer" className="studio-button inline-flex items-center justify-center gap-2 self-end rounded-xl bg-[hsl(var(--accent))] px-4 py-3 text-xs font-bold text-[hsl(var(--accent-foreground))] no-underline" data-testid="link-search-facebook-marketplace"><Search size={15} /> Search Marketplace</a>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-[.13em] text-[hsl(var(--muted-foreground))]">Try a search</span>
+              {['solid wood dresser', 'vintage nightstand', 'small sofa', 'bookcase'].map((query) => <button type="button" key={query} onClick={() => setMarketplaceQuery(query)} className="rounded-full border border-[hsl(var(--border))] px-2.5 py-1.5 text-[10px] font-semibold text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary)/.45)] hover:text-[hsl(var(--primary))]" data-testid={`button-marketplace-search-${query.replaceAll(' ', '-')}`}>{query}</button>)}
+            </div>
+          </div>
+          <div className="flex flex-col justify-between border-t border-[hsl(var(--border))] bg-[hsl(var(--muted)/.48)] p-5 lg:border-l lg:border-t-0">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold text-[hsl(var(--foreground))]"><ShoppingBag size={15} className="text-[hsl(var(--accent))]" /> Before you buy used</div>
+              <ul className="mt-3 space-y-2 text-[11px] leading-relaxed text-[hsl(var(--muted-foreground))]">
+                <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[hsl(var(--accent))]" />Confirm dimensions against the room.</li>
+                <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[hsl(var(--accent))]" />Ask for close-ups of wear and joinery.</li>
+                <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[hsl(var(--accent))]" />Meet safely and confirm the final price.</li>
+              </ul>
+            </div>
+            <p className="mt-5 text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]"><strong className="text-[hsl(var(--foreground))]">{marketplaceLocation.trim() || 'Your location'}</strong> is included in the search phrase. Facebook Marketplace also uses your account's location and filters when you open the live search.</p>
+          </div>
+        </div>
+      </section>
 
       {addedProductId && <div className="board-saved mt-5 flex items-center justify-between gap-4 rounded-xl border border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] px-4 py-3 text-sm font-semibold text-[hsl(158_33%_28%)]" role="status" data-testid="status-shop-added"><span>Added to your design board.</span><Link href="/board" className="inline-flex items-center gap-1 text-xs font-bold text-[hsl(var(--primary))] no-underline" data-testid="link-shop-added-board">Open board <ChevronRight size={13} /></Link></div>}
 
