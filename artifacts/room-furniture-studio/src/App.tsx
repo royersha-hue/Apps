@@ -1466,7 +1466,7 @@ function svgTextLines(value: string, x: number, y: number, maxCharacters: number
 function buildBoardSvg(board: DesignBoard) {
   const columns = 3;
   const cardWidth = 464;
-  const cardHeight = 318;
+  const cardHeight = 372;
   const columnGap = 28;
   const rowGap = 28;
   const padding = 80;
@@ -1494,8 +1494,8 @@ function buildBoardSvg(board: DesignBoard) {
         <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
         <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
         <image href="${escapeXml(item.src)}" x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" preserveAspectRatio="xMidYMid slice"/>
-        ${svgTextLines(item.fileName || 'Room photo', textX, y + 244, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 288}" class="eyebrow">ROOM PHOTO</text>
+        ${svgTextLines(item.fileName || 'Room photo', textX, y + 242, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 330}" class="eyebrow">ROOM PHOTO</text>
       </g>`;
     }
 
@@ -1504,8 +1504,8 @@ function buildBoardSvg(board: DesignBoard) {
         <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
         <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
         <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(item.hex)}" class="swatch-border"/>
-        ${svgTextLines(item.label || 'Untitled color', textX, y + 244, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(item.hex.toUpperCase())}</text>
+        ${svgTextLines(item.label || 'Untitled color', textX, y + 242, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 330}" class="eyebrow">${escapeXml(item.hex.toUpperCase())}</text>
       </g>`;
     }
 
@@ -1520,9 +1520,9 @@ function buildBoardSvg(board: DesignBoard) {
         <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
         <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
         <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
-        ${svgTextLines(product.name, textX, y + 244, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(detail)}</text>
-        <text x="${x + cardWidth - 22}" y="${y + 288}" text-anchor="end" class="reference">Studio concept reference</text>
+        ${svgTextLines(product.name, textX, y + 242, 49, 'title', 24)}
+        <text x="${textX}" y="${y + 296}" class="eyebrow">${escapeXml(detail)}</text>
+        <text x="${textX}" y="${y + 330}" class="reference">Studio concept reference</text>
       </g>`;
     }
 
@@ -1537,9 +1537,9 @@ function buildBoardSvg(board: DesignBoard) {
       <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
       <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
       <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
-      ${svgTextLines(product.name, textX, y + 244, 49, 'title', 24)}
-      <text x="${textX}" y="${y + 288}" class="eyebrow">${escapeXml(detail)}</text>
-      <text x="${x + cardWidth - 22}" y="${y + 288}" text-anchor="end" class="reference">${escapeXml(reference)}</text>
+      ${svgTextLines(product.name, textX, y + 242, 49, 'title', 24)}
+      <text x="${textX}" y="${y + 296}" class="eyebrow">${escapeXml(detail)}</text>
+      ${svgTextLines(reference, textX, y + 322, 70, 'reference', 14)}
     </g>`;
   }).join('');
 
@@ -1582,6 +1582,16 @@ function wrapSvgText(value: string, maxCharacters: number) {
   const lines: string[] = [];
   let line = '';
   words.forEach((word) => {
+    if (word.length > maxCharacters) {
+      if (line) {
+        lines.push(line);
+        line = '';
+      }
+      for (let index = 0; index < word.length; index += maxCharacters) {
+        lines.push(word.slice(index, index + maxCharacters));
+      }
+      return;
+    }
     const next = line ? `${line} ${word}` : word;
     if (next.length > maxCharacters && line) {
       lines.push(line);
