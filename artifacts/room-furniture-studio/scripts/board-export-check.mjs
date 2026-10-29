@@ -145,7 +145,7 @@ try {
   await evaluate(`localStorage.setItem('room-furniture-studio-board', ${JSON.stringify(fixtureJson)});`);
   await cdp.call('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
-      const capture = { downloads: [], svg: '', printCalls: 0, blobs: new Map() };
+      const capture = { downloads: [], pngSizes: [], svg: '', printCalls: 0, blobs: new Map() };
       window.__boardExportCapture = capture;
       const createObjectURL = URL.createObjectURL.bind(URL);
       URL.createObjectURL = (blob) => {
@@ -153,6 +153,14 @@ try {
         capture.blobs.set(url, blob);
         if (blob.type.includes('image/svg+xml')) blob.text().then((text) => { capture.svg = text; });
         return url;
+      };
+      const canvasToBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function(callback, ...args) {
+        const size = { width: this.width, height: this.height };
+        return canvasToBlob.call(this, (blob) => {
+          capture.pngSizes.push(size);
+          callback(blob);
+        }, ...args);
       };
       const anchorClick = HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click = function() {
@@ -174,19 +182,35 @@ try {
   assert.equal(savedBoardBeforeExport, fixtureJson, 'The browser did not load the expected saved fixture.');
 
   currentStage = 'PNG export';
-  await evaluate('document.querySelector("[data-testid=button-export-board]").click()');
-  await waitFor('the export options', async () => evaluate(
-    'Boolean(document.querySelector("[data-testid=button-download-board-png]"))',
-  ));
-  await evaluate('document.querySelector("[data-testid=button-download-board-png]").click()');
-  await waitFor('the PNG export to finish', async () => evaluate(
-    'window.__boardExportCapture?.downloads.some((download) => download.type === "image/png")',
-  ));
+  const pngWidths = [1200, 1920, 3200];
+  let pngDetails;
+  for (const [index, width] of pngWidths.entries()) {
+    await evaluate('document.querySelector("[data-testid=button-export-board]").click()');
+    await waitFor('the export options', async () => evaluate(
+      'Boolean(document.querySelector("[data-testid=button-download-board-png]"))',
+    ));
+    await evaluate(`document.querySelector("[data-testid=button-png-size-${width}]").click()`);
+    await evaluate('document.querySelector("[data-testid=button-download-board-png]").click()');
+    await waitFor(`the ${width}px PNG export to finish`, async () => evaluate(
+      `window.__boardExportCapture?.downloads.filter((download) => download.type === "image/png").length === ${index + 1} && window.__boardExportCapture?.pngSizes.length === ${index + 1}`,
+    ));
 
-  const pngDetails = await evaluate('window.__boardExportCapture.downloads.find((download) => download.type === "image/png")');
-  const expectedFilename = `${fixture.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.png`;
-  assert.equal(pngDetails.filename, expectedFilename);
-  assert.ok(pngDetails.size > 1000, 'The exported PNG is unexpectedly empty.');
+    const result = await evaluate(`(() => {
+      const downloads = window.__boardExportCapture.downloads.filter((download) => download.type === "image/png");
+      return { download: downloads[${index}], dimensions: window.__boardExportCapture.pngSizes[${index}] };
+    })()`);
+    const expectedFilename = `${fixture.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}-${width}px.png`;
+    assert.equal(result.download.filename, expectedFilename, `The ${width}px PNG filename does not identify its chosen size.`);
+    assert.ok(result.download.size > 1000, `The ${width}px PNG is unexpectedly empty.`);
+    assert.equal(result.dimensions.width, width, `The ${width}px PNG has the wrong output width.`);
+    if (index > 0) {
+      const previous = await evaluate(`window.__boardExportCapture.pngSizes[${index - 1}]`);
+      const currentRatio = result.dimensions.height / result.dimensions.width;
+      const previousRatio = previous.height / previous.width;
+      assert.ok(Math.abs(currentRatio - previousRatio) < 0.001, 'PNG size choices changed the board aspect ratio.');
+    }
+    if (width === 3200) pngDetails = result.download;
+  }
   const pngSvg = await waitFor('the SVG source used to create the PNG', async () => evaluate(
     'window.__boardExportCapture.svg || null',
   ));
@@ -327,7 +351,7 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: PNG and print/PDF contain all ${fixture.items.length} mixed-board references, and localStorage stayed unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes and print/PDF contain all ${fixture.items.length} mixed-board references, and localStorage stayed unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {

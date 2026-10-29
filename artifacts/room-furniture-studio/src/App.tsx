@@ -901,6 +901,7 @@ function DesignBoard() {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportError, setExportError] = useState('');
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [pngWidth, setPngWidth] = useState<1200 | 1920 | 3200>(1920);
 
   useEffect(() => {
     const stored = readBoard();
@@ -1001,7 +1002,7 @@ function DesignBoard() {
     setIsExportingPng(true);
     setExportError('');
     try {
-      await triggerBoardPngDownload(board);
+      await triggerBoardPngDownload(board, pngWidth);
       setExportOpen(false);
     } catch {
       setExportError('The PNG could not be created. Try downloading the SVG instead.');
@@ -1051,10 +1052,38 @@ function DesignBoard() {
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><Download size={17} /></span>
                 <span><span className="block text-sm font-bold text-[hsl(var(--foreground))]">Download SVG</span><span className="mt-1 block text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">A crisp, scalable board with photos, labels, references, and swatches.</span></span>
               </button>
-              <button type="button" onClick={downloadBoardPng} disabled={isExportingPng} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)] disabled:cursor-wait disabled:opacity-65" data-testid="button-download-board-png">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><FileImage size={17} /></span>
-                <span><span className="block text-sm font-bold text-[hsl(var(--foreground))]">{isExportingPng ? 'Preparing PNG…' : 'Download PNG'}</span><span className="mt-1 block text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">A ready-to-share image of the board as it is now.</span></span>
-              </button>
+              <section className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4" aria-labelledby="png-size-title">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><FileImage size={17} /></span>
+                  <div>
+                    <h3 id="png-size-title" className="text-sm font-bold text-[hsl(var(--foreground))]">PNG image size</h3>
+                    <p className="text-[10px] text-[hsl(var(--muted-foreground))]">Board height scales to match.</p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="PNG image width">
+                  {([
+                    { width: 1200, label: 'Messages', detail: '1200 px' },
+                    { width: 1920, label: 'Slides', detail: '1920 px' },
+                    { width: 3200, label: 'High-res', detail: '3200 px' },
+                  ] as const).map((size) => (
+                    <button
+                      key={size.width}
+                      type="button"
+                      role="radio"
+                      aria-checked={pngWidth === size.width}
+                      onClick={() => setPngWidth(size.width)}
+                      className={`studio-button rounded-lg border px-2 py-2 text-center ${pngWidth === size.width ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary)/.1)] text-[hsl(var(--primary))]' : 'border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary)/.55)]'}`}
+                      data-testid={`button-png-size-${size.width}`}
+                    >
+                      <span className="block text-[10px] font-bold">{size.label}</span>
+                      <span className="mt-0.5 block text-[9px]">{size.detail}</span>
+                    </button>
+                  ))}
+                </div>
+                <button type="button" onClick={downloadBoardPng} disabled={isExportingPng} className="studio-button mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[hsl(var(--primary))] px-3 py-2.5 text-xs font-bold text-[hsl(var(--primary-foreground))] disabled:cursor-wait disabled:opacity-65" data-testid="button-download-board-png">
+                  <Download size={14} /> {isExportingPng ? 'Preparing PNG…' : `Download PNG · ${pngWidth} px wide`}
+                </button>
+              </section>
               <button type="button" onClick={printBoard} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)]" data-testid="button-print-board">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(39_75%_66%/.16)] text-[hsl(var(--accent))]"><Printer size={17} /></span>
                 <span><span className="block text-sm font-bold text-[hsl(var(--foreground))]">Print / save PDF</span><span className="mt-1 block text-[10px] leading-relaxed text-[hsl(var(--muted-foreground))]">Use your browser’s print dialog to save a clean, printable board as a PDF.</span></span>
@@ -1406,10 +1435,11 @@ function App() {
 
 export default App;
 
-function boardExportFilename(board: DesignBoard, extension: 'svg' | 'png') {
+function boardExportFilename(board: DesignBoard, extension: 'svg' | 'png', pngWidth?: number) {
   const name = board.name.trim() || 'untitled-moodboard';
   const stem = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'untitled-moodboard';
-  return `${stem}.${extension}`;
+  const sizeSuffix = extension === 'png' && pngWidth ? `-${pngWidth}px` : '';
+  return `${stem}${sizeSuffix}.${extension}`;
 }
 
 function downloadBoardBlob(blob: Blob, filename: string) {
@@ -1429,7 +1459,7 @@ function triggerBoardSvgDownload(board: DesignBoard) {
   downloadBoardBlob(blob, boardExportFilename(board, 'svg'));
 }
 
-async function triggerBoardPngDownload(board: DesignBoard) {
+async function triggerBoardPngDownload(board: DesignBoard, outputWidth: number) {
   const svgBlob = new Blob([buildBoardSvg(board)], { type: 'image/svg+xml;charset=utf-8' });
   const svgUrl = URL.createObjectURL(svgBlob);
   try {
@@ -1440,18 +1470,18 @@ async function triggerBoardPngDownload(board: DesignBoard) {
       renderedImage.src = svgUrl;
     });
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
+    canvas.width = outputWidth;
+    canvas.height = Math.round(image.naturalHeight * (outputWidth / image.naturalWidth));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('A canvas is not available for PNG export.');
-    context.drawImage(image, 0, 0);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const pngBlob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
         else reject(new Error('The PNG image could not be encoded.'));
       }, 'image/png');
     });
-    downloadBoardBlob(pngBlob, boardExportFilename(board, 'png'));
+    downloadBoardBlob(pngBlob, boardExportFilename(board, 'png', outputWidth));
   } finally {
     URL.revokeObjectURL(svgUrl);
   }
