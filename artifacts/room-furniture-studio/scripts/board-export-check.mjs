@@ -12,21 +12,24 @@ const chromeBinary = process.env.CHROME_BIN ?? 'chromium';
 const workDir = await mkdtemp(path.join(os.tmpdir(), 'board-export-check-'));
 const downloadsDir = path.join(workDir, 'downloads');
 const profileDir = path.join(workDir, 'profile');
+const longSpacedBoardName = 'A Beautifully Considered Living Room With Carefully Chosen Natural Materials';
+const longUnbrokenPhotoName = `${'windowseatreference'.repeat(8)}.svg`;
+const longSpacedColorLabel = 'A softly layered warm neutral palette for the north-facing reading corner';
 const fixture = {
   id: 'board-export-check',
-  name: 'Living Room Reference Board',
+  name: longSpacedBoardName,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-02T00:00:00.000Z',
   items: [
     {
       id: 'photo-reference',
       type: 'photo',
-      fileName: 'window-seat-reference.svg',
+      fileName: longUnbrokenPhotoName,
       src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23c8795c%22/%3E%3C/svg%3E',
     },
     { id: 'studio-concept', type: 'product', conceptId: 'window-seat' },
     { id: 'buyable-product', type: 'buyable-product', productId: 'billy-bookcase' },
-    { id: 'color-reference', type: 'color', label: 'Evening Clay', hex: '#c8795c' },
+    { id: 'color-reference', type: 'color', label: longSpacedColorLabel, hex: '#c8795c' },
   ],
 };
 
@@ -181,7 +184,8 @@ try {
   ));
 
   const pngDetails = await evaluate('window.__boardExportCapture.downloads.find((download) => download.type === "image/png")');
-  assert.equal(pngDetails.filename, 'living-room-reference-board.png');
+  const expectedFilename = `${fixture.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.png`;
+  assert.equal(pngDetails.filename, expectedFilename);
   assert.ok(pngDetails.size > 1000, 'The exported PNG is unexpectedly empty.');
   const pngSvg = await waitFor('the SVG source used to create the PNG', async () => evaluate(
     'window.__boardExportCapture.svg || null',
@@ -189,17 +193,64 @@ try {
   const svgReferences = await evaluate(`(() => {
     const svg = new DOMParser().parseFromString(${JSON.stringify(pngSvg)}, 'image/svg+xml');
     return {
-      title: svg.querySelector('.name')?.textContent ?? '',
+      title: svg.querySelector('.name')?.parentElement?.getAttribute('data-full-text') ?? '',
       text: svg.documentElement.textContent ?? '',
+      fullText: Array.from(svg.querySelectorAll('[data-full-text]'), (node) => node.getAttribute('data-full-text') ?? ''),
+      layout: (() => {
+        const mountedSvg = document.importNode(svg.documentElement, true);
+        const host = document.createElement('div');
+        host.setAttribute('aria-hidden', 'true');
+        host.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;';
+        host.append(mountedSvg);
+        document.body.append(host);
+        const titleLines = Array.from(mountedSvg.querySelectorAll('.name'), (node) => {
+          const box = node.getBBox();
+          return { x: box.x, right: box.x + box.width, bottom: box.y + box.height };
+        });
+        const cards = Array.from(mountedSvg.querySelectorAll('[data-export-card]'), (group) => {
+          const rect = group.querySelector('rect.card');
+          const bounds = rect.getBBox();
+          const titleLines = Array.from(group.querySelectorAll('.title'), (node) => {
+            const box = node.getBBox();
+            return { x: box.x, right: box.x + box.width, bottom: box.y + box.height };
+          });
+          return {
+            label: group.getAttribute('data-full-label'),
+            bounds: { x: bounds.x, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height },
+            titleLines,
+          };
+        });
+        const dimensions = {
+          width: Number(mountedSvg.getAttribute('width')),
+          height: Number(mountedSvg.getAttribute('height')),
+        };
+        host.remove();
+        return { dimensions, titleLines, cards };
+      })(),
       photoHref: svg.querySelector('image')?.getAttribute('href') ?? '',
       rectFills: Array.from(svg.querySelectorAll('rect')).map((rect) => rect.getAttribute('fill')),
     };
   })()`);
   assert.equal(svgReferences.title, fixture.name, 'PNG source is missing the board name.');
-  assert.ok(svgReferences.text.includes(fixture.items[0].fileName), 'PNG source is missing the photo label.');
+  assert.ok(svgReferences.fullText.includes(longUnbrokenPhotoName), 'PNG source is missing the full unbroken photo label.');
+  assert.ok(svgReferences.fullText.includes(longSpacedColorLabel), 'PNG source is missing the full spaced color label.');
   assert.ok(svgReferences.photoHref.includes('data:image/svg+xml'), 'PNG source is missing the photo image.');
-  for (const label of ['Window Seat', 'Chalky clay paint', 'Studio concept reference', 'BILLY Bookcase with height extension unit', 'IKEA Canada', '$140.00', 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887', 'Evening Clay', '#C8795C']) {
-    assert.ok(svgReferences.text.includes(label), `PNG source is missing "${label}".`);
+  for (const label of ['Window Seat', 'Chalky clay paint', 'Studio concept reference', 'BILLY Bookcase with height extension unit', 'IKEA Canada', '$140.00', 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887']) {
+    assert.ok(svgReferences.fullText.some((text) => text.includes(label)), `PNG source is missing "${label}".`);
+  }
+  assert.ok(svgReferences.text.includes('#C8795C'), 'PNG source is missing the color value.');
+  assert.ok(svgReferences.layout.titleLines.length > 1, 'The long spaced board name did not wrap in the PNG.');
+  for (const line of svgReferences.layout.titleLines) {
+    assert.ok(line.x >= 0 && line.right <= svgReferences.layout.dimensions.width, 'A PNG board-title line extends beyond the image bounds.');
+    assert.ok(line.bottom < svgReferences.layout.dimensions.height, 'A PNG board-title line extends beyond the image height.');
+  }
+  assert.equal(svgReferences.layout.cards.length, fixture.items.length, 'PNG source is missing an export card.');
+  for (const card of svgReferences.layout.cards) {
+    assert.ok(card.label, 'A PNG export card is missing its complete label.');
+    for (const line of card.titleLines) {
+      assert.ok(line.x >= card.bounds.x && line.right <= card.bounds.right, `PNG label "${card.label}" extends beyond its card width.`);
+      assert.ok(line.bottom <= card.bounds.bottom, `PNG label "${card.label}" extends beyond its card height.`);
+    }
   }
   assert.ok(svgReferences.rectFills.some((fill) => fill?.toLowerCase().startsWith('#d7d2c1')), 'PNG source is missing the buyable product swatch.');
   assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'PNG export changed the saved board.');
@@ -222,17 +273,39 @@ try {
       colorStyle: sheet.querySelector('.board-print-swatch')?.getAttribute('style') ?? '',
       display: style.display,
       visibility: style.visibility,
+      titleOverflowWrap: getComputedStyle(sheet.querySelector('h1')).overflowWrap,
+      titleScrolls: sheet.querySelector('h1').scrollWidth > sheet.querySelector('h1').clientWidth,
+      titleInsideSheet: sheet.querySelector('h1').getBoundingClientRect().right <= sheet.getBoundingClientRect().right,
+      labels: Array.from(sheet.querySelectorAll('.board-print-card h2'), (heading) => ({
+        text: heading.textContent ?? '',
+        overflowWrap: getComputedStyle(heading).overflowWrap,
+        scrolls: heading.scrollWidth > heading.clientWidth,
+        insideCard: heading.getBoundingClientRect().right <= heading.closest('.board-print-card').getBoundingClientRect().right,
+      })),
     };
   })()`);
   assert.equal(printReferences.display, 'block', 'Print stylesheet does not reveal the print board.');
   assert.equal(printReferences.visibility, 'visible', 'Print stylesheet hides the printable board.');
   assert.equal(printReferences.title, fixture.name, 'Print/PDF preparation is missing the board name.');
+  assert.equal(printReferences.titleOverflowWrap, 'anywhere', 'Print/PDF board title does not wrap long text.');
+  assert.equal(printReferences.titleScrolls, false, 'Print/PDF board title overflows its container.');
+  assert.equal(printReferences.titleInsideSheet, true, 'Print/PDF board title extends beyond the page sheet.');
   assert.equal(printReferences.cards, fixture.items.length, 'Print/PDF preparation is missing a board item.');
   assert.equal(printReferences.photoName, fixture.items[0].fileName, 'Print/PDF preparation is missing the photo reference.');
   assert.ok(printReferences.photoSrc.startsWith('data:image/svg+xml'), 'Print/PDF preparation is missing the photo image.');
   assert.match(printReferences.colorStyle, /rgb\(200,\s*121,\s*92\)/i, 'Print/PDF preparation is missing the color swatch.');
-  for (const label of ['Window Seat', 'Chalky clay paint', 'Studio concept reference', 'BILLY Bookcase with height extension unit', 'IKEA Canada', '$140.00', 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887', 'Evening Clay', '#C8795C']) {
+  for (const label of ['Window Seat', 'Chalky clay paint', 'Studio concept reference', 'BILLY Bookcase with height extension unit', 'IKEA Canada', '$140.00', 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887', longSpacedColorLabel, '#C8795C']) {
     assert.ok(printReferences.text.includes(label), `Print/PDF preparation is missing "${label}".`);
+  }
+  assert.ok(printReferences.text.includes(longUnbrokenPhotoName), 'Print/PDF is missing the full unbroken photo label.');
+  assert.ok(printReferences.text.includes(longSpacedColorLabel), 'Print/PDF is missing the full spaced color label.');
+  for (const label of [longUnbrokenPhotoName, longSpacedColorLabel]) {
+    assert.ok(printReferences.labels.some((entry) => entry.text === label), `Print/PDF is missing a complete heading for "${label}".`);
+  }
+  for (const entry of printReferences.labels) {
+    assert.equal(entry.overflowWrap, 'anywhere', `Print/PDF label "${entry.text}" does not wrap long text.`);
+    assert.equal(entry.scrolls, false, `Print/PDF label "${entry.text}" overflows its container.`);
+    assert.equal(entry.insideCard, true, `Print/PDF label "${entry.text}" extends beyond its card.`);
   }
 
   await cdp.call('Emulation.setEmulatedMedia', { media: 'screen' }, browserSession);

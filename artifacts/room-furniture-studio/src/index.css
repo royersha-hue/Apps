@@ -587,6 +587,8 @@
   font-family: var(--app-font-serif);
   font-size: 42px;
   letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 .board-print-kicker {
   margin: 0;
@@ -638,12 +640,15 @@
   color: hsl(158 33% 25%);
   font-size: 13px;
   line-height: 1.25;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 .board-print-card p { margin: 0; }
 .board-print-card small {
   display: block;
   margin-top: 5px;
   overflow-wrap: anywhere;
+  word-break: normal;
   font-size: 8px;
 }
 .board-print-empty {

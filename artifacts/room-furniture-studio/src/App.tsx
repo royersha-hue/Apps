@@ -1457,89 +1457,123 @@ async function triggerBoardPngDownload(board: DesignBoard) {
   }
 }
 
-function svgTextLines(value: string, x: number, y: number, maxCharacters: number, className: string, lineHeight = 24) {
-  return wrapSvgText(value, maxCharacters)
-    .map((line, index) => `<text x="${x}" y="${y + index * lineHeight}" class="${className}">${escapeXml(line)}</text>`)
-    .join('');
-}
-
 function buildBoardSvg(board: DesignBoard) {
   const columns = 3;
   const cardWidth = 464;
-  const cardHeight = 372;
   const columnGap = 28;
   const rowGap = 28;
   const padding = 80;
-  const rows = Math.max(1, Math.ceil(board.items.length / columns));
-  const height = 310 + rows * cardHeight + (rows - 1) * rowGap + 110;
+  const cardTextWidth = cardWidth - 44;
   const title = board.name.trim() || 'Untitled moodboard';
   const photoCount = board.items.filter((item) => item.type === 'photo').length;
   const productCount = board.items.filter((item) => item.type === 'product' || item.type === 'buyable-product').length;
   const colorCount = board.items.filter((item) => item.type === 'color').length;
   const summary = `${board.items.length} pieces  ·  ${photoCount} photos  ·  ${productCount} references  ·  ${colorCount} swatches`;
+  const titleLines = wrapSvgText(title, 38, 1440, '700 62px Georgia, serif');
+  const titleLineHeight = 68;
+  const summaryY = 156 + titleLines.length * titleLineHeight + 12;
+  const cardsStartY = summaryY + 56;
+  const cardContent = board.items.map((item) => {
+    if (item.type === 'photo') {
+      const label = item.fileName || 'Room photo';
+      const titleLines = wrapSvgText(label, 32, cardTextWidth, '700 22px Arial, sans-serif');
+      return { item, label, titleLines, detailLines: [], referenceLines: [], detail: '', reference: '', height: Math.max(372, 242 + (titleLines.length - 1) * 24 + 88 + 32) };
+    }
+    if (item.type === 'color') {
+      const label = item.label || 'Untitled color';
+      const titleLines = wrapSvgText(label, 32, cardTextWidth, '700 22px Arial, sans-serif');
+      return { item, label, titleLines, detailLines: [], referenceLines: [], detail: '', reference: '', height: Math.max(372, 242 + (titleLines.length - 1) * 24 + 88 + 32) };
+    }
+    if (item.type === 'product') {
+      const product = concepts.find((concept) => concept.id === item.conceptId);
+      const label = product?.name ?? '';
+      const detail = product ? `${product.category}  ·  ${product.finish}` : '';
+      const titleLines = wrapSvgText(label, 32, cardTextWidth, '700 22px Arial, sans-serif');
+      const detailLines = wrapSvgText(detail, 48, cardTextWidth, '700 13px Arial, sans-serif');
+      const referenceLines = wrapSvgText('Studio concept reference', 60, cardTextWidth, '400 11px Arial, sans-serif');
+      const lastBaseline = 242 + (titleLines.length - 1) * 24 + 54 + (detailLines.length - 1) * 18 + 34 + (referenceLines.length - 1) * 14;
+      return { item, label, titleLines, detailLines, referenceLines, detail, reference: 'Studio concept reference', height: Math.max(372, lastBaseline + 32) };
+    }
+    const product = shopProducts.find((piece) => piece.id === item.productId);
+    const label = product?.name ?? '';
+    const detail = product ? `${product.retailer}  ·  ${formatCad(product.price)}` : '';
+    const reference = product?.url ?? '';
+    const titleLines = wrapSvgText(label, 32, cardTextWidth, '700 22px Arial, sans-serif');
+    const detailLines = wrapSvgText(detail, 48, cardTextWidth, '700 13px Arial, sans-serif');
+    const referenceLines = wrapSvgText(reference, 70, cardTextWidth, '400 11px Arial, sans-serif');
+    const lastBaseline = 242 + (titleLines.length - 1) * 24 + 54 + (detailLines.length - 1) * 18 + 34 + (referenceLines.length - 1) * 14;
+    return { item, label, titleLines, detailLines, referenceLines, detail, reference, height: Math.max(372, lastBaseline + 32) };
+  });
+  const rowHeights = Array.from({ length: Math.ceil(cardContent.length / columns) }, (_, row) =>
+    Math.max(...cardContent.slice(row * columns, (row + 1) * columns).map((card) => card.height)),
+  );
+  const cardYForRow = (row: number) => cardsStartY + rowHeights.slice(0, row).reduce((total, height) => total + height + rowGap, 0);
+  const footerY = cardsStartY + rowHeights.reduce((total, height) => total + height, 0) + Math.max(0, rowHeights.length - 1) * rowGap + 68;
+  const height = Math.max(330, footerY + 30);
 
-  const cards = board.items.map((item, index) => {
+  const cards = cardContent.map((card, index) => {
+    const { item, label, titleLines, detailLines, referenceLines } = card;
     const column = index % columns;
     const row = Math.floor(index / columns);
     const x = padding + column * (cardWidth + columnGap);
-    const y = 260 + row * (cardHeight + rowGap);
+    const y = cardYForRow(row);
+    const cardHeight = rowHeights[row];
     const imageX = x + 22;
     const imageY = y + 22;
     const imageWidth = cardWidth - 44;
     const imageHeight = 190;
     const textX = x + 22;
+    const titleSvg = svgTextLines(label, titleLines, textX, y + 242, 'title', 24, cardTextWidth, '700 22px Arial, sans-serif');
+    const detailY = y + 242 + (titleLines.length - 1) * 24 + 54;
 
     if (item.type === 'photo') {
-      return `<g>
+      return `<g data-export-card="${escapeXml(item.id)}" data-full-label="${escapeXml(label)}">
         <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
         <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
         <image href="${escapeXml(item.src)}" x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" preserveAspectRatio="xMidYMid slice"/>
-        ${svgTextLines(item.fileName || 'Room photo', textX, y + 242, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 330}" class="eyebrow">ROOM PHOTO</text>
+        ${titleSvg}
+        <text x="${textX}" y="${detailY + 34}" class="eyebrow">ROOM PHOTO</text>
       </g>`;
     }
 
     if (item.type === 'color') {
-      return `<g>
+      return `<g data-export-card="${escapeXml(item.id)}" data-full-label="${escapeXml(label)}">
         <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
         <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
         <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(item.hex)}" class="swatch-border"/>
-        ${svgTextLines(item.label || 'Untitled color', textX, y + 242, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 330}" class="eyebrow">${escapeXml(item.hex.toUpperCase())}</text>
+        ${titleSvg}
+        <text x="${textX}" y="${detailY + 34}" class="eyebrow">${escapeXml(item.hex.toUpperCase())}</text>
       </g>`;
     }
 
     if (item.type === 'product') {
       const product = concepts.find((concept) => concept.id === item.conceptId);
       if (!product) return '';
-      const accent = product.accentColor;
-      const detail = `${product.category}  ·  ${product.finish}`;
-      return `<g>
+      const productDetailY = y + 242 + (titleLines.length - 1) * 24 + 54;
+      return `<g data-export-card="${escapeXml(item.id)}" data-full-label="${escapeXml(label)}">
         <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
         <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
-        <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
-        <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
+        <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${product.accentColor}22`)}"/>
+        <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${product.accentColor}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
         <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
-        ${svgTextLines(product.name, textX, y + 242, 49, 'title', 24)}
-        <text x="${textX}" y="${y + 296}" class="eyebrow">${escapeXml(detail)}</text>
-        <text x="${textX}" y="${y + 330}" class="reference">Studio concept reference</text>
+        ${titleSvg}
+        ${svgTextLines(card.detail, detailLines, textX, productDetailY, 'eyebrow', 18, cardTextWidth, '700 13px Arial, sans-serif')}
+        ${svgTextLines(card.reference, referenceLines, textX, productDetailY + detailLines.length * 18 + 16, 'reference', 14, cardTextWidth, '400 11px Arial, sans-serif')}
       </g>`;
     }
 
     const product = shopProducts.find((piece) => piece.id === item.productId);
     if (!product) return '';
-    const accent = product.swatch;
-    const detail = `${product.retailer}  ·  ${formatCad(product.price)}`;
-    const reference = product.url;
-    return `<g>
+    const buyableDetailY = y + 242 + (titleLines.length - 1) * 24 + 54;
+    return `<g data-export-card="${escapeXml(item.id)}" data-full-label="${escapeXml(label)}">
       <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="18" class="card"/>
       <circle cx="${x + cardWidth / 2}" cy="${y + 12}" r="5" class="pin"/>
-      <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${accent}22`)}"/>
-      <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${accent}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
+      <rect x="${imageX}" y="${imageY}" width="${imageWidth}" height="${imageHeight}" rx="12" fill="${escapeXml(`${product.swatch}22`)}"/>
+      <rect x="${x + 184}" y="${y + 98}" width="96" height="62" rx="5" fill="${escapeXml(`${product.swatch}d9`)}" stroke="#25382f" stroke-opacity=".32" stroke-width="2"/>
       <rect x="${x + 198}" y="${y + 108}" width="68" height="5" rx="2.5" fill="#fbf8ef" fill-opacity=".58"/>
-      ${svgTextLines(product.name, textX, y + 242, 49, 'title', 24)}
-      <text x="${textX}" y="${y + 296}" class="eyebrow">${escapeXml(detail)}</text>
-      ${svgTextLines(reference, textX, y + 322, 70, 'reference', 14)}
+      ${titleSvg}
+      ${svgTextLines(card.detail, detailLines, textX, buyableDetailY, 'eyebrow', 18, cardTextWidth, '700 13px Arial, sans-serif')}
+      ${svgTextLines(card.reference, referenceLines, textX, buyableDetailY + detailLines.length * 18 + 16, 'reference', 14, cardTextWidth, '400 11px Arial, sans-serif')}
     </g>`;
   }).join('');
 
@@ -1570,30 +1604,54 @@ function buildBoardSvg(board: DesignBoard) {
     <rect width="1600" height="${height}" class="paper"/>
     <rect width="1600" height="${height}" class="grid"/>
     <text x="${padding}" y="76" class="kicker">ROOM / FURNITURE / STUDIO</text>
-    <text x="${padding}" y="156" class="name">${escapeXml(title)}</text>
-    <text x="${padding}" y="204" class="summary">${escapeXml(summary)}</text>
+    ${svgTextLines(title, titleLines, padding, 156, 'name', titleLineHeight, 1440, '700 62px Georgia, serif')}
+    <text x="${padding}" y="${summaryY}" class="summary">${escapeXml(summary)}</text>
     ${cards}
-    <text x="${padding}" y="${height - 42}" class="footer">A visual note from Room / Furniture / Studio  ·  ${escapeXml(new Date().toLocaleDateString('en-CA'))}</text>
+    <text x="${padding}" y="${footerY}" class="footer">A visual note from Room / Furniture / Studio  ·  ${escapeXml(new Date().toLocaleDateString('en-CA'))}</text>
   </svg>`;
 }
 
-function wrapSvgText(value: string, maxCharacters: number) {
+function svgTextLines(value: string, lines: string[], x: number, y: number, className: string, lineHeight: number, maxWidth: number, font: string) {
+  return `<g data-full-text="${escapeXml(value)}">${lines
+    .map((line, index) => `<text x="${x}" y="${y + index * lineHeight}" class="${className}" data-line-index="${index}" textLength="${Math.min(maxWidth, Math.max(1, measureSvgText(line, font)))}" lengthAdjust="spacingAndGlyphs">${escapeXml(line)}</text>`)
+    .join('')}</g>`;
+}
+
+let svgMeasureContext: CanvasRenderingContext2D | null | undefined;
+
+function measureSvgText(value: string, font: string) {
+  if (svgMeasureContext === undefined) svgMeasureContext = document.createElement('canvas').getContext('2d');
+  const context = svgMeasureContext;
+  if (!context) return value.length * 12;
+  context.font = font;
+  return context.measureText(value).width;
+}
+
+function wrapSvgText(value: string, maxCharacters: number, maxWidth: number, font: string) {
   const words = value.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
+  const fits = (text: string) => text.length <= maxCharacters && measureSvgText(text, font) <= maxWidth;
   words.forEach((word) => {
-    if (word.length > maxCharacters) {
+    if (!fits(word)) {
       if (line) {
         lines.push(line);
         line = '';
       }
-      for (let index = 0; index < word.length; index += maxCharacters) {
-        lines.push(word.slice(index, index + maxCharacters));
+      let chunk = '';
+      for (const character of Array.from(word)) {
+        if (chunk && !fits(`${chunk}${character}`)) {
+          lines.push(chunk);
+          chunk = character;
+        } else {
+          chunk += character;
+        }
       }
+      if (chunk) line = chunk;
       return;
     }
     const next = line ? `${line} ${word}` : word;
-    if (next.length > maxCharacters && line) {
+    if (!fits(next) && line) {
       lines.push(line);
       line = word;
     } else {
