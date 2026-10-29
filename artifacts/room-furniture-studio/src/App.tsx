@@ -13,6 +13,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  Copy,
   Download,
   FileImage,
   Hammer,
@@ -900,6 +901,7 @@ function DesignBoard() {
   const [saveMessage, setSaveMessage] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [exportMessage, setExportMessage] = useState('');
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [pngWidth, setPngWidth] = useState<1200 | 1920 | 3200>(1920);
 
@@ -1001,11 +1003,35 @@ function DesignBoard() {
   const downloadBoardPng = async () => {
     setIsExportingPng(true);
     setExportError('');
+    setExportMessage('');
     try {
       await triggerBoardPngDownload(board, pngWidth);
       setExportOpen(false);
     } catch {
       setExportError('The PNG could not be created. Try downloading the SVG instead.');
+    } finally {
+      setIsExportingPng(false);
+    }
+  };
+
+  const copyBoardPng = async () => {
+    setIsExportingPng(true);
+    setExportError('');
+    setExportMessage('');
+    try {
+      if (!window.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        setExportError('Copying images is not supported in this browser or page. Download the PNG instead.');
+        return;
+      }
+      const pngBlob = await renderBoardPng(board, pngWidth);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      setExportMessage('Board image copied. Paste it into a message or document.');
+    } catch (error) {
+      if (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')) {
+        setExportError('The browser blocked clipboard access. Allow clipboard access for this site, then try again or download the PNG.');
+      } else {
+        setExportError('The board image could not be copied. Try downloading the PNG instead.');
+      }
     } finally {
       setIsExportingPng(false);
     }
@@ -1029,7 +1055,7 @@ function DesignBoard() {
           <label className="sr-only" htmlFor="board-name">Board name</label>
           <input id="board-name" value={board.name} onChange={(event) => setBoard({ ...board, name: event.target.value })} className="min-w-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card)/.7)] px-3 py-3 text-sm font-semibold text-[hsl(var(--foreground))] outline-none focus:border-[hsl(var(--primary))] sm:w-56" placeholder="Board name" data-testid="input-board-name" />
           <button type="button" onClick={saveCurrentBoard} className="studio-button flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-save-board"><Save size={16} /> Save board</button>
-          <button type="button" onClick={() => { setExportError(''); setExportOpen(true); }} className="studio-button flex items-center justify-center gap-2 rounded-xl border border-[hsl(var(--primary)/.4)] bg-[hsl(var(--card)/.7)] px-4 py-3 text-sm font-bold text-[hsl(var(--primary))]" data-testid="button-export-board"><Download size={16} /> Export board</button>
+          <button type="button" onClick={() => { setExportError(''); setExportMessage(''); setExportOpen(true); }} className="studio-button flex items-center justify-center gap-2 rounded-xl border border-[hsl(var(--primary)/.4)] bg-[hsl(var(--card)/.7)] px-4 py-3 text-sm font-bold text-[hsl(var(--primary))]" data-testid="button-export-board"><Download size={16} /> Export board</button>
         </div>
       </div>
 
@@ -1047,6 +1073,7 @@ function DesignBoard() {
               <button type="button" onClick={() => setExportOpen(false)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]" aria-label="Close export options" data-testid="button-close-export-board"><X size={17} /></button>
             </div>
             {exportError && <p className="mt-4 rounded-lg border border-[hsl(var(--destructive)/.35)] bg-[hsl(var(--destructive)/.08)] px-3 py-2 text-xs font-semibold text-[hsl(var(--destructive))]" role="alert" data-testid="status-board-export-error">{exportError}</p>}
+            {exportMessage && <p className="mt-4 rounded-lg border border-[hsl(93_23%_49%/.35)] bg-[hsl(93_23%_49%/.11)] px-3 py-2 text-xs font-semibold text-[hsl(158_33%_28%)]" role="status" data-testid="status-board-export-success">{exportMessage}</p>}
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={downloadBoardSvg} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)]" data-testid="button-download-board-svg">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[hsl(166_33%_35%/.12)] text-[hsl(var(--primary))]"><Download size={17} /></span>
@@ -1082,6 +1109,9 @@ function DesignBoard() {
                 </div>
                 <button type="button" onClick={downloadBoardPng} disabled={isExportingPng} className="studio-button mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[hsl(var(--primary))] px-3 py-2.5 text-xs font-bold text-[hsl(var(--primary-foreground))] disabled:cursor-wait disabled:opacity-65" data-testid="button-download-board-png">
                   <Download size={14} /> {isExportingPng ? 'Preparing PNG…' : `Download PNG · ${pngWidth} px wide`}
+                </button>
+                <button type="button" onClick={copyBoardPng} disabled={isExportingPng} className="studio-button mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-[hsl(var(--primary)/.4)] px-3 py-2.5 text-xs font-bold text-[hsl(var(--primary))] disabled:cursor-wait disabled:opacity-65" data-testid="button-copy-board-png">
+                  <Copy size={14} /> {isExportingPng ? 'Preparing PNG…' : `Copy image · ${pngWidth} px wide`}
                 </button>
               </section>
               <button type="button" onClick={printBoard} className="studio-button flex min-h-32 flex-col items-start justify-between rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background)/.4)] p-4 text-left hover:border-[hsl(var(--primary)/.55)]" data-testid="button-print-board">
@@ -1460,6 +1490,11 @@ function triggerBoardSvgDownload(board: DesignBoard) {
 }
 
 async function triggerBoardPngDownload(board: DesignBoard, outputWidth: number) {
+  const pngBlob = await renderBoardPng(board, outputWidth);
+  downloadBoardBlob(pngBlob, boardExportFilename(board, 'png', outputWidth));
+}
+
+async function renderBoardPng(board: DesignBoard, outputWidth: number) {
   const svgBlob = new Blob([buildBoardSvg(board)], { type: 'image/svg+xml;charset=utf-8' });
   const svgUrl = URL.createObjectURL(svgBlob);
   try {
@@ -1481,7 +1516,7 @@ async function triggerBoardPngDownload(board: DesignBoard, outputWidth: number) 
         else reject(new Error('The PNG image could not be encoded.'));
       }, 'image/png');
     });
-    downloadBoardBlob(pngBlob, boardExportFilename(board, 'png', outputWidth));
+    return pngBlob;
   } finally {
     URL.revokeObjectURL(svgUrl);
   }

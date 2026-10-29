@@ -145,8 +145,18 @@ try {
   await evaluate(`localStorage.setItem('room-furniture-studio-board', ${JSON.stringify(fixtureJson)});`);
   await cdp.call('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
-      const capture = { downloads: [], pngSizes: [], svg: '', printCalls: 0, blobs: new Map() };
+      const capture = { downloads: [], pngSizes: [], clipboardImages: [], clipboardFailure: false, svg: '', printCalls: 0, blobs: new Map() };
       window.__boardExportCapture = capture;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          write: async (items) => {
+            if (capture.clipboardFailure) throw new DOMException('Clipboard permission denied.', 'NotAllowedError');
+            const blob = await items[0].getType('image/png');
+            capture.clipboardImages.push({ type: blob.type, size: blob.size });
+          },
+        },
+      });
       const createObjectURL = URL.createObjectURL.bind(URL);
       URL.createObjectURL = (blob) => {
         const url = createObjectURL(blob);
@@ -279,6 +289,31 @@ try {
   assert.ok(svgReferences.rectFills.some((fill) => fill?.toLowerCase().startsWith('#d7d2c1')), 'PNG source is missing the buyable product swatch.');
   assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'PNG export changed the saved board.');
 
+  currentStage = 'clipboard image copy';
+  await evaluate('document.querySelector("[data-testid=button-export-board]").click()');
+  await waitFor('the clipboard copy option', async () => evaluate(
+    'Boolean(document.querySelector("[data-testid=button-copy-board-png]"))',
+  ));
+  await evaluate('document.querySelector("[data-testid=button-png-size-1200]").click()');
+  await evaluate('document.querySelector("[data-testid=button-copy-board-png]").click()');
+  await waitFor('the copied board image confirmation', async () => evaluate(
+    'Boolean(document.querySelector("[data-testid=status-board-export-success]"))',
+  ));
+  const copiedImage = await evaluate('window.__boardExportCapture.clipboardImages[0]');
+  assert.equal(copiedImage.type, 'image/png', 'The copied board image is not a PNG.');
+  assert.ok(copiedImage.size > 1000, 'The copied PNG image is unexpectedly empty.');
+  const copiedPngSize = await evaluate('window.__boardExportCapture.pngSizes.at(-1)');
+  assert.equal(copiedPngSize.width, 1200, 'The clipboard image did not use the selected PNG width.');
+  assert.equal(await evaluate('window.__boardExportCapture.downloads.filter((download) => download.type === "image/png").length'), pngWidths.length, 'Copying the board unexpectedly triggered a PNG download.');
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'Copying the board changed the saved board.');
+
+  await evaluate('window.__boardExportCapture.clipboardFailure = true');
+  await evaluate('document.querySelector("[data-testid=button-copy-board-png]").click()');
+  await waitFor('the clipboard permission error', async () => evaluate(
+    'document.querySelector("[data-testid=status-board-export-error]")?.textContent?.includes("browser blocked clipboard access")',
+  ));
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'A clipboard permission failure changed the saved board.');
+
   currentStage = 'print/PDF preparation';
   await evaluate('document.querySelector("[data-testid=button-export-board]").click()');
   await waitFor('the print option', async () => evaluate(
@@ -351,7 +386,7 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes and print/PDF contain all ${fixture.items.length} mixed-board references, and localStorage stayed unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and print/PDF contain all ${fixture.items.length} mixed-board references, with localStorage unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {
