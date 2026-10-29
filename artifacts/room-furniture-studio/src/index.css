@@ -662,10 +662,20 @@
   body * { visibility: hidden !important; }
   .board-print-sheet,
   .board-print-sheet * { visibility: visible !important; }
+  .studio-shell {
+    display: block !important;
+    min-height: 0 !important;
+  }
+  .studio-shell > aside,
+  .studio-shell > div > header,
+  .studio-shell > div > main { display: none !important; }
+  .studio-shell > div {
+    display: block !important;
+    min-width: 0 !important;
+  }
   .board-print-sheet {
     display: block;
-    position: absolute;
-    inset: 0;
+    position: static;
     padding: 0;
     background: #fff;
     -webkit-print-color-adjust: exact;

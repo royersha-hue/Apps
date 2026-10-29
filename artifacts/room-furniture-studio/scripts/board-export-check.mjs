@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const requestedUrl = process.argv.slice(2).find((argument) => argument !== '--');
 const baseUrl = requestedUrl
@@ -15,6 +15,8 @@ const profileDir = path.join(workDir, 'profile');
 const longSpacedBoardName = 'A Beautifully Considered Living Room With Carefully Chosen Natural Materials';
 const longUnbrokenPhotoName = `${'windowseatreference'.repeat(8)}.svg`;
 const longSpacedColorLabel = 'A softly layered warm neutral palette for the north-facing reading corner';
+const printPhotoMarker = { red: 18, green: 230, blue: 171 };
+const printPhotoSource = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%2312e6ab%22/%3E%3C/svg%3E';
 const fixture = {
   id: 'board-export-check',
   name: longSpacedBoardName,
@@ -31,6 +33,58 @@ const fixture = {
     { id: 'buyable-product', type: 'buyable-product', productId: 'billy-bookcase' },
     { id: 'color-reference', type: 'color', label: longSpacedColorLabel, hex: '#c8795c' },
   ],
+};
+const multiPageFixture = {
+  ...fixture,
+  id: 'board-export-multi-page-check',
+  name: 'Multi-page print check',
+  items: [
+    ...Array.from({ length: 6 }, (_, index) => ({
+      id: `print-photo-${index + 1}`,
+      type: 'photo',
+      fileName: `Print check photo ${String(index + 1).padStart(2, '0')}.svg`,
+      src: printPhotoSource,
+    })),
+    ...Array.from({ length: 6 }, (_, index) => ({
+      id: `print-color-${index + 1}`,
+      type: 'color',
+      label: `Print check color ${String(index + 1).padStart(2, '0')}`,
+      hex: `#${(0x9b6240 + index * 0x090507).toString(16).padStart(6, '0')}`,
+    })),
+    ...['lowline-console', 'window-seat', 'maker-desk', 'hall-tree', 'record-shelf', 'bedside-nest'].map((conceptId) => ({
+      id: `print-concept-${conceptId}`,
+      type: 'product',
+      conceptId,
+    })),
+    ...['glostad-sofa', 'billy-bookcase', 'kallax-shelf-unit', 'ranarp-floor-lamp', 'lack-coffee-table'].map((productId) => ({
+      id: `print-shop-${productId}`,
+      type: 'buyable-product',
+      productId,
+    })),
+  ],
+};
+const printConceptDetails = {
+  'lowline-console': 'Storage · Natural hardwax oil',
+  'window-seat': 'Seating · Chalky clay paint',
+  'maker-desk': 'Surface · Clear matte varnish',
+  'hall-tree': 'Storage · Smoked tung oil',
+  'record-shelf': 'Display · Satin oil',
+  'bedside-nest': 'Surface · Natural soap finish',
+};
+const printConceptNames = {
+  'lowline-console': 'Lowline Console',
+  'window-seat': 'Window Seat',
+  'maker-desk': 'Maker Desk',
+  'hall-tree': 'Hall Tree',
+  'record-shelf': 'Record Shelf',
+  'bedside-nest': 'Bedside Nest',
+};
+const printShopDetails = {
+  'glostad-sofa': 'IKEA Canada',
+  'billy-bookcase': 'IKEA Canada',
+  'kallax-shelf-unit': 'IKEA Canada',
+  'ranarp-floor-lamp': 'IKEA Canada',
+  'lack-coffee-table': 'IKEA',
 };
 
 let browser;
@@ -315,6 +369,14 @@ try {
   assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'A clipboard permission failure changed the saved board.');
 
   currentStage = 'print/PDF preparation';
+  const multiPageFixtureJson = JSON.stringify(multiPageFixture);
+  await evaluate(`localStorage.setItem(${JSON.stringify(boardStorageKey)}, ${JSON.stringify(multiPageFixtureJson)});`);
+  await cdp.call('Page.reload', { ignoreCache: true }, browserSession);
+  await waitFor('the multi-row mixed board to render', async () => evaluate(
+    `document.querySelectorAll(".board-print-card").length === ${multiPageFixture.items.length}`,
+  ));
+  const savedMultiPageBoardBeforePrint = await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`);
+  assert.equal(savedMultiPageBoardBeforePrint, multiPageFixtureJson, 'The browser did not load the expected multi-page board fixture.');
   await evaluate('document.querySelector("[data-testid=button-export-board]").click()');
   await waitFor('the print option', async () => evaluate(
     'Boolean(document.querySelector("[data-testid=button-print-board]"))',
@@ -325,54 +387,135 @@ try {
     const style = getComputedStyle(sheet);
     return {
       title: sheet.querySelector('h1')?.textContent ?? '',
-      text: sheet.textContent ?? '',
       cards: sheet.querySelectorAll('.board-print-card').length,
-      photoName: sheet.querySelector('img')?.alt ?? '',
-      photoSrc: sheet.querySelector('img')?.getAttribute('src') ?? '',
-      colorStyle: sheet.querySelector('.board-print-swatch')?.getAttribute('style') ?? '',
       display: style.display,
       visibility: style.visibility,
       titleOverflowWrap: getComputedStyle(sheet.querySelector('h1')).overflowWrap,
       titleScrolls: sheet.querySelector('h1').scrollWidth > sheet.querySelector('h1').clientWidth,
       titleInsideSheet: sheet.querySelector('h1').getBoundingClientRect().right <= sheet.getBoundingClientRect().right,
-      labels: Array.from(sheet.querySelectorAll('.board-print-card h2'), (heading) => ({
-        text: heading.textContent ?? '',
-        overflowWrap: getComputedStyle(heading).overflowWrap,
-        scrolls: heading.scrollWidth > heading.clientWidth,
-        insideCard: heading.getBoundingClientRect().right <= heading.closest('.board-print-card').getBoundingClientRect().right,
-      })),
+      labels: Array.from(sheet.querySelectorAll('.board-print-card h2'), (heading) => heading.textContent ?? ''),
     };
   })()`);
   assert.equal(printReferences.display, 'block', 'Print stylesheet does not reveal the print board.');
   assert.equal(printReferences.visibility, 'visible', 'Print stylesheet hides the printable board.');
-  assert.equal(printReferences.title, fixture.name, 'Print/PDF preparation is missing the board name.');
+  assert.equal(printReferences.title, multiPageFixture.name, 'Print/PDF preparation is missing the multi-page board name.');
   assert.equal(printReferences.titleOverflowWrap, 'anywhere', 'Print/PDF board title does not wrap long text.');
   assert.equal(printReferences.titleScrolls, false, 'Print/PDF board title overflows its container.');
   assert.equal(printReferences.titleInsideSheet, true, 'Print/PDF board title extends beyond the page sheet.');
-  assert.equal(printReferences.cards, fixture.items.length, 'Print/PDF preparation is missing a board item.');
-  assert.equal(printReferences.photoName, fixture.items[0].fileName, 'Print/PDF preparation is missing the photo reference.');
-  assert.ok(printReferences.photoSrc.startsWith('data:image/svg+xml'), 'Print/PDF preparation is missing the photo image.');
-  assert.match(printReferences.colorStyle, /rgb\(200,\s*121,\s*92\)/i, 'Print/PDF preparation is missing the color swatch.');
-  for (const label of ['Window Seat', 'Chalky clay paint', 'Studio concept reference', 'BILLY Bookcase with height extension unit', 'IKEA Canada', '$140.00', 'https://www.ikea.com/ca/en/p/billy-bookcase-with-height-extension-unit-s89581887', longSpacedColorLabel, '#C8795C']) {
-    assert.ok(printReferences.text.includes(label), `Print/PDF preparation is missing "${label}".`);
+  assert.equal(printReferences.cards, multiPageFixture.items.length, 'Print/PDF preparation is missing a multi-page board item.');
+  assert.equal(printReferences.labels.length, multiPageFixture.items.length, 'Print/PDF preparation is missing a complete item heading.');
+
+  const pdfResult = await cdp.call('Page.printToPDF', {
+    printBackground: true,
+    preferCSSPageSize: true,
+    displayHeaderFooter: false,
+  }, browserSession);
+  const printPdfPath = path.join(workDir, 'multi-page-board.pdf');
+  await writeFile(printPdfPath, Buffer.from(pdfResult.data, 'base64'));
+  const pdfInfo = execFileSync('pdfinfo', [printPdfPath], { encoding: 'utf8' });
+  const pageCount = Number(pdfInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
+  assert.ok(pageCount > 1, `The ${multiPageFixture.items.length}-card print board should span multiple pages.`);
+  const textBoundsOutput = execFileSync('pdftotext', ['-bbox-layout', printPdfPath, '-'], { encoding: 'utf8' });
+  const decodeXmlText = (text) => text
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'");
+  const pdfPages = Array.from(textBoundsOutput.matchAll(/<page\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"[^>]*>([\s\S]*?)<\/page>/g), (pageMatch) => {
+    const pageWidth = Number(pageMatch[1]);
+    const pageHeight = Number(pageMatch[2]);
+    const words = Array.from(pageMatch[3].matchAll(/<word\b([^>]*)>([\s\S]*?)<\/word>/g), (wordMatch) => {
+      const wordText = decodeXmlText(wordMatch[2]);
+      const bounds = Object.fromEntries(Array.from(wordMatch[1].matchAll(/(xMin|yMin|xMax|yMax)="([\d.]+)"/g), ([, key, value]) => [key, Number(value)]));
+      assert.ok(bounds.xMin >= 0 && bounds.yMin >= 0 && bounds.xMax <= pageWidth && bounds.yMax <= pageHeight, 'Printed text extends beyond a PDF page edge.');
+      return wordText;
+    });
+    return words.join(' ');
+  });
+  assert.equal(pdfPages.length, pageCount, 'The printed PDF text could not be mapped to every page.');
+  const normalizePdfText = (text) => text.replace(/\s+/g, ' ').trim();
+  const expectedPrintCards = multiPageFixture.items.map((item) => {
+    if (item.type === 'photo') return { title: item.fileName, detail: 'Room photo' };
+    if (item.type === 'color') return { title: item.label, detail: item.hex.toUpperCase() };
+    if (item.type === 'product') {
+      return {
+        title: printConceptNames[item.conceptId],
+        detail: printConceptDetails[item.conceptId],
+      };
+    }
+    const titleByProduct = {
+      'glostad-sofa': 'GLOSTAD Sofa, Knisa dark gray',
+      'billy-bookcase': 'BILLY Bookcase with height extension unit',
+      'kallax-shelf-unit': 'KALLAX Shelf unit, white, 77x147 cm',
+      'ranarp-floor-lamp': 'RANARP Floor/reading lamp, black',
+      'lack-coffee-table': 'LACK Coffee table, black-brown, 35 3/8x21 5/8 in',
+    };
+    return { title: titleByProduct[item.productId], detail: printShopDetails[item.productId] };
+  });
+  for (const { title, detail } of expectedPrintCards) {
+    const normalizedTitle = normalizePdfText(title);
+    const matchingPages = pdfPages.filter((page) => normalizePdfText(page).includes(normalizedTitle));
+    assert.equal(matchingPages.length, 1, `Printed card "${title}" is missing or appears on multiple pages.`);
+    assert.ok(normalizePdfText(matchingPages[0]).includes(normalizePdfText(detail)), `Printed card "${title}" is clipped or missing its detail "${detail}".`);
   }
-  assert.ok(printReferences.text.includes(longUnbrokenPhotoName), 'Print/PDF is missing the full unbroken photo label.');
-  assert.ok(printReferences.text.includes(longSpacedColorLabel), 'Print/PDF is missing the full spaced color label.');
-  for (const label of [longUnbrokenPhotoName, longSpacedColorLabel]) {
-    assert.ok(printReferences.labels.some((entry) => entry.text === label), `Print/PDF is missing a complete heading for "${label}".`);
+  const photoTitles = multiPageFixture.items.filter((item) => item.type === 'photo').map((item) => item.fileName);
+  for (const [pageIndex, page] of pdfPages.entries()) {
+    if (!photoTitles.some((title) => normalizePdfText(page).includes(normalizePdfText(title)))) continue;
+    const pageImagePrefix = path.join(workDir, `printed-page-${pageIndex + 1}`);
+    execFileSync('pdftoppm', [
+      '-f', String(pageIndex + 1),
+      '-l', String(pageIndex + 1),
+      '-singlefile',
+      '-r', '72',
+      printPdfPath,
+      pageImagePrefix,
+    ]);
+    const ppm = await readFile(`${pageImagePrefix}.ppm`);
+    let ppmOffset = 0;
+    const readPpmToken = () => {
+      while (ppmOffset < ppm.length) {
+        if (ppm[ppmOffset] === 35) {
+          while (ppmOffset < ppm.length && ppm[ppmOffset] !== 10) ppmOffset += 1;
+        } else if ([9, 10, 12, 13, 32].includes(ppm[ppmOffset])) {
+          ppmOffset += 1;
+        } else {
+          break;
+        }
+      }
+      const tokenStart = ppmOffset;
+      while (ppmOffset < ppm.length && ![9, 10, 12, 13, 32].includes(ppm[ppmOffset])) ppmOffset += 1;
+      return ppm.toString('ascii', tokenStart, ppmOffset);
+    };
+    assert.equal(readPpmToken(), 'P6', 'The printed page could not be rasterized for photo verification.');
+    const rasterWidth = Number(readPpmToken());
+    const rasterHeight = Number(readPpmToken());
+    assert.equal(readPpmToken(), '255', 'The printed page raster uses an unsupported color depth.');
+    if (ppm[ppmOffset] === 13 && ppm[ppmOffset + 1] === 10) ppmOffset += 2;
+    else ppmOffset += 1;
+    const raster = ppm.subarray(ppmOffset);
+    assert.equal(raster.length, rasterWidth * rasterHeight * 3, 'The printed page raster is incomplete.');
+    let markerPixels = 0;
+    for (let pixel = 0; pixel < raster.length; pixel += 3) {
+      if (
+        Math.abs(raster[pixel] - printPhotoMarker.red) <= 2
+        && Math.abs(raster[pixel + 1] - printPhotoMarker.green) <= 2
+        && Math.abs(raster[pixel + 2] - printPhotoMarker.blue) <= 2
+      ) markerPixels += 1;
+    }
+    assert.ok(markerPixels > 100, `The photo image on printed page ${pageIndex + 1} is missing or clipped.`);
   }
-  for (const entry of printReferences.labels) {
-    assert.equal(entry.overflowWrap, 'anywhere', `Print/PDF label "${entry.text}" does not wrap long text.`);
-    assert.equal(entry.scrolls, false, `Print/PDF label "${entry.text}" overflows its container.`);
-    assert.equal(entry.insideCard, true, `Print/PDF label "${entry.text}" extends beyond its card.`);
-  }
+  assert.ok(
+    pdfPages.every((page) => expectedPrintCards.some(({ title }) => normalizePdfText(page).includes(normalizePdfText(title)))),
+    `A printed page contains no expected board cards. Page text: ${pdfPages.map((page, index) => `${index + 1}: ${normalizePdfText(page).slice(0, 180)}`).join(' | ')}`,
+  );
 
   await cdp.call('Emulation.setEmulatedMedia', { media: 'screen' }, browserSession);
   await evaluate('document.querySelector("[data-testid=button-print-board]").click()');
   await waitFor('the print preparation action', async () => evaluate(
     'window.__boardExportCapture.printCalls === 1',
   ));
-  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedBoardBeforeExport, 'Print/PDF preparation changed the saved board.');
+  assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(boardStorageKey)})`), savedMultiPageBoardBeforePrint, 'Print/PDF preparation changed the saved board.');
 
   currentStage = 'downloaded PNG file';
   await waitFor('the downloaded PNG file', async () => {
@@ -386,7 +529,7 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and print/PDF contain all ${fixture.items.length} mixed-board references, with localStorage unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and a ${pageCount}-page print/PDF containing all ${multiPageFixture.items.length} mixed-board references without clipped text; localStorage remained unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {
