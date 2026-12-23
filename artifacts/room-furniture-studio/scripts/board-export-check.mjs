@@ -408,7 +408,9 @@ try {
 
   const pdfResult = await cdp.call('Page.printToPDF', {
     printBackground: true,
-    preferCSSPageSize: true,
+    paperWidth: 11.69,
+    paperHeight: 8.27,
+    preferCSSPageSize: false,
     displayHeaderFooter: false,
   }, browserSession);
   const printPdfPath = path.join(workDir, 'multi-page-board.pdf');
@@ -537,6 +539,52 @@ try {
     `A printed page contains no expected board cards. Page text: ${pdfPages.map((page, index) => `${index + 1}: ${normalizePdfText(page).slice(0, 180)}`).join(' | ')}`,
   );
 
+  const printLayouts = [
+    { name: 'Letter landscape', width: 11, height: 8.5 },
+    { name: 'Letter portrait', width: 8.5, height: 11 },
+  ];
+  for (const layout of printLayouts) {
+    currentStage = `${layout.name} PDF layout`;
+    const result = await cdp.call('Page.printToPDF', {
+      printBackground: true,
+      paperWidth: layout.width,
+      paperHeight: layout.height,
+      preferCSSPageSize: false,
+      displayHeaderFooter: false,
+    }, browserSession);
+    const layoutPdfPath = path.join(workDir, `${layout.name.toLowerCase().replaceAll(' ', '-')}.pdf`);
+    await writeFile(layoutPdfPath, Buffer.from(result.data, 'base64'));
+    const layoutPdfInfo = execFileSync('pdfinfo', [layoutPdfPath], { encoding: 'utf8' });
+    const layoutPageCount = Number(layoutPdfInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
+    assert.ok(layoutPageCount > 1, `${layout.name} should produce a multi-page printout.`);
+    const layoutText = execFileSync('pdftotext', ['-bbox-layout', layoutPdfPath, '-'], { encoding: 'utf8' });
+    const layoutPages = Array.from(layoutText.matchAll(/<page\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"[^>]*>([\s\S]*?)<\/page>/g), (pageMatch) => {
+      const pageWidth = Number(pageMatch[1]);
+      const pageHeight = Number(pageMatch[2]);
+      assert.ok(Math.abs(pageWidth - layout.width * 72) < 1, `${layout.name} PDF page has the wrong width (${pageWidth}pt).`);
+      assert.ok(Math.abs(pageHeight - layout.height * 72) < 1, `${layout.name} PDF page has the wrong height (${pageHeight}pt).`);
+      const words = Array.from(pageMatch[3].matchAll(/<word\b([^>]*)>([\s\S]*?)<\/word>/g), (wordMatch) => {
+        const wordText = decodeXmlText(wordMatch[2]);
+        const bounds = Object.fromEntries(Array.from(wordMatch[1].matchAll(/(xMin|yMin|xMax|yMax)="([\d.]+)"/g), ([, key, value]) => [key, Number(value)]));
+        assert.ok(bounds.xMin >= 0 && bounds.yMin >= 0 && bounds.xMax <= pageWidth && bounds.yMax <= pageHeight, `${layout.name} printed text extends beyond a PDF page edge.`);
+        return wordText;
+      });
+      return words.join(' ');
+    });
+    assert.equal(layoutPages.length, layoutPageCount, `${layout.name} text could not be mapped to every PDF page.`);
+    assert.ok(layoutPages.every((page) => normalizePdfText(page).length > 0), `${layout.name} contains a blank page.`);
+    for (const { title, detail } of expectedPrintCards) {
+      const normalizedTitle = normalizePdfText(title);
+      const matchingPages = layoutPages.filter((page) => normalizePdfText(page).includes(normalizedTitle));
+      assert.equal(matchingPages.length, 1, `${layout.name} card "${title}" is missing or split across pages.`);
+      assert.ok(normalizePdfText(matchingPages[0]).includes(normalizePdfText(detail)), `${layout.name} card "${title}" is incomplete or clipped.`);
+    }
+    assert.ok(
+      layoutPages.every((page) => expectedPrintCards.some(({ title }) => normalizePdfText(page).includes(normalizePdfText(title)))),
+      `${layout.name} contains a page without board cards.`,
+    );
+  }
+
   await cdp.call('Emulation.setEmulatedMedia', { media: 'screen' }, browserSession);
   await evaluate('document.querySelector("[data-testid=button-print-board]").click()');
   await waitFor('the print preparation action', async () => evaluate(
@@ -556,7 +604,7 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and a ${pageCount}-page print/PDF containing all ${multiPageFixture.items.length} mixed-board references, with all ${printedSwatches.length} saved swatch colors matching within 4 RGB levels across ${pagesWithColorChips.size} pages; localStorage remained unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, A4 landscape and Letter landscape/portrait print layouts with every card complete and all page text in bounds, and all ${printedSwatches.length} saved swatch colors matching within 4 RGB levels across ${pagesWithColorChips.size} A4 pages; localStorage remained unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {

@@ -612,6 +612,7 @@
 }
 .board-print-card {
   break-inside: avoid;
+  page-break-inside: avoid;
   border: 1px solid hsl(158 19% 18% / .14);
   border-radius: 10px;
   padding: 10px;
@@ -661,7 +662,7 @@
 }
 
 @media print {
-  @page { size: A4 landscape; margin: 14mm; }
+  @page { margin: 14mm; }
   body { background: #fff !important; }
   body * { visibility: hidden !important; }
   .board-print-sheet,
