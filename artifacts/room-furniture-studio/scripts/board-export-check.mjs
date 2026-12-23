@@ -17,6 +17,7 @@ const longUnbrokenPhotoName = `${'windowseatreference'.repeat(8)}.svg`;
 const longSpacedColorLabel = 'A softly layered warm neutral palette for the north-facing reading corner';
 const printPhotoMarker = { red: 18, green: 230, blue: 171 };
 const printPhotoSource = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%2312e6ab%22/%3E%3C/svg%3E';
+const printSwatchColors = ['#1F77B4', '#E4572E', '#2E8B57', '#7B2CBF', '#F2C14E', '#D1495B'];
 const fixture = {
   id: 'board-export-check',
   name: longSpacedBoardName,
@@ -49,7 +50,7 @@ const multiPageFixture = {
       id: `print-color-${index + 1}`,
       type: 'color',
       label: `Print check color ${String(index + 1).padStart(2, '0')}`,
-      hex: `#${(0x9b6240 + index * 0x090507).toString(16).padStart(6, '0')}`,
+      hex: printSwatchColors[index],
     })),
     ...['lowline-console', 'window-seat', 'maker-desk', 'hall-tree', 'record-shelf', 'bedside-nest'].map((conceptId) => ({
       id: `print-concept-${conceptId}`,
@@ -460,8 +461,13 @@ try {
     assert.ok(normalizePdfText(matchingPages[0]).includes(normalizePdfText(detail)), `Printed card "${title}" is clipped or missing its detail "${detail}".`);
   }
   const photoTitles = multiPageFixture.items.filter((item) => item.type === 'photo').map((item) => item.fileName);
+  const printedSwatches = multiPageFixture.items.filter((item) => item.type === 'color');
+  const swatchPagesByColor = new Map(printedSwatches.map((item) => [item.hex.toUpperCase(), new Set()]));
+  const expectedSwatchColors = printedSwatches.map((item) => ({
+    hex: item.hex.toUpperCase(),
+    rgb: [1, 3, 5].map((start) => Number.parseInt(item.hex.slice(start, start + 2), 16)),
+  }));
   for (const [pageIndex, page] of pdfPages.entries()) {
-    if (!photoTitles.some((title) => normalizePdfText(page).includes(normalizePdfText(title)))) continue;
     const pageImagePrefix = path.join(workDir, `printed-page-${pageIndex + 1}`);
     execFileSync('pdftoppm', [
       '-f', String(pageIndex + 1),
@@ -495,6 +501,7 @@ try {
     else ppmOffset += 1;
     const raster = ppm.subarray(ppmOffset);
     assert.equal(raster.length, rasterWidth * rasterHeight * 3, 'The printed page raster is incomplete.');
+    const colorPixelCounts = new Map(printedSwatches.map((item) => [item.hex.toUpperCase(), 0]));
     let markerPixels = 0;
     for (let pixel = 0; pixel < raster.length; pixel += 3) {
       if (
@@ -502,9 +509,29 @@ try {
         && Math.abs(raster[pixel + 1] - printPhotoMarker.green) <= 2
         && Math.abs(raster[pixel + 2] - printPhotoMarker.blue) <= 2
       ) markerPixels += 1;
+      for (const { hex, rgb } of expectedSwatchColors) {
+        if (
+          Math.abs(raster[pixel] - rgb[0]) <= 4
+          && Math.abs(raster[pixel + 1] - rgb[1]) <= 4
+          && Math.abs(raster[pixel + 2] - rgb[2]) <= 4
+        ) {
+          colorPixelCounts.set(hex, colorPixelCounts.get(hex) + 1);
+        }
+      }
     }
-    assert.ok(markerPixels > 100, `The photo image on printed page ${pageIndex + 1} is missing or clipped.`);
+    if (photoTitles.some((title) => normalizePdfText(page).includes(normalizePdfText(title)))) {
+      assert.ok(markerPixels > 100, `The photo image on printed page ${pageIndex + 1} is missing or clipped.`);
+    }
+    for (const [hex, count] of colorPixelCounts) {
+      if (count > 100) swatchPagesByColor.get(hex).add(pageIndex + 1);
+    }
   }
+  for (const item of printedSwatches) {
+    const pages = swatchPagesByColor.get(item.hex.toUpperCase());
+    assert.ok(pages.size > 0, `Printed color chip "${item.label}" is missing its saved color ${item.hex}.`);
+  }
+  const pagesWithColorChips = new Set([...swatchPagesByColor.values()].flatMap((pages) => [...pages]));
+  assert.ok(pagesWithColorChips.size > 1, 'Printed color chips are not visible across multiple PDF pages.');
   assert.ok(
     pdfPages.every((page) => expectedPrintCards.some(({ title }) => normalizePdfText(page).includes(normalizePdfText(title)))),
     `A printed page contains no expected board cards. Page text: ${pdfPages.map((page, index) => `${index + 1}: ${normalizePdfText(page).slice(0, 180)}`).join(' | ')}`,
@@ -529,7 +556,7 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and a ${pageCount}-page print/PDF containing all ${multiPageFixture.items.length} mixed-board references without clipped text; localStorage remained unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, and a ${pageCount}-page print/PDF containing all ${multiPageFixture.items.length} mixed-board references, with all ${printedSwatches.length} saved swatch colors matching within 4 RGB levels across ${pagesWithColorChips.size} pages; localStorage remained unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {
