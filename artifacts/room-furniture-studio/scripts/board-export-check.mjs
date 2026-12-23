@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 
 const requestedUrl = process.argv.slice(2).find((argument) => argument !== '--');
 const baseUrl = requestedUrl
@@ -91,6 +92,9 @@ const printShopDetails = {
 let browser;
 let cdp;
 let browserSession;
+let firefoxDriver;
+let firefoxSessionId;
+let firefoxWebDriverOrigin;
 let currentStage = 'setup';
 
 function sleep(ms) {
@@ -141,6 +145,55 @@ async function openCdp(port) {
       });
     },
   };
+}
+
+async function firefoxRequest(method, endpoint, body) {
+  const response = await fetch(`${firefoxWebDriverOrigin}${endpoint}`, {
+    method,
+    ...(body ? {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    } : {}),
+  });
+  const result = await response.json();
+  if (!response.ok || result.value?.error) {
+    throw new Error(`Firefox WebDriver ${method} ${endpoint} failed: ${result.value?.message ?? response.statusText}`);
+  }
+  return result.value;
+}
+
+async function firefoxEvaluate(script, args = []) {
+  return firefoxRequest('POST', `/session/${firefoxSessionId}/execute/sync`, {
+    script,
+    args,
+  });
+}
+
+function parsePpm(ppm) {
+  let offset = 0;
+  const readToken = () => {
+    while (offset < ppm.length) {
+      if (ppm[offset] === 35) {
+        while (offset < ppm.length && ppm[offset] !== 10) offset += 1;
+      } else if ([9, 10, 12, 13, 32].includes(ppm[offset])) {
+        offset += 1;
+      } else {
+        break;
+      }
+    }
+    const tokenStart = offset;
+    while (offset < ppm.length && ![9, 10, 12, 13, 32].includes(ppm[offset])) offset += 1;
+    return ppm.toString('ascii', tokenStart, offset);
+  };
+  assert.equal(readToken(), 'P6', 'The printed page could not be rasterized for color verification.');
+  const width = Number(readToken());
+  const height = Number(readToken());
+  assert.equal(readToken(), '255', 'The printed page raster uses an unsupported color depth.');
+  if (ppm[offset] === 13 && ppm[offset + 1] === 10) offset += 2;
+  else offset += 1;
+  const pixels = ppm.subarray(offset);
+  assert.equal(pixels.length, width * height * 3, 'The printed page raster is incomplete.');
+  return { width, height, pixels };
 }
 
 async function evaluate(expression) {
@@ -480,29 +533,7 @@ try {
       pageImagePrefix,
     ]);
     const ppm = await readFile(`${pageImagePrefix}.ppm`);
-    let ppmOffset = 0;
-    const readPpmToken = () => {
-      while (ppmOffset < ppm.length) {
-        if (ppm[ppmOffset] === 35) {
-          while (ppmOffset < ppm.length && ppm[ppmOffset] !== 10) ppmOffset += 1;
-        } else if ([9, 10, 12, 13, 32].includes(ppm[ppmOffset])) {
-          ppmOffset += 1;
-        } else {
-          break;
-        }
-      }
-      const tokenStart = ppmOffset;
-      while (ppmOffset < ppm.length && ![9, 10, 12, 13, 32].includes(ppm[ppmOffset])) ppmOffset += 1;
-      return ppm.toString('ascii', tokenStart, ppmOffset);
-    };
-    assert.equal(readPpmToken(), 'P6', 'The printed page could not be rasterized for photo verification.');
-    const rasterWidth = Number(readPpmToken());
-    const rasterHeight = Number(readPpmToken());
-    assert.equal(readPpmToken(), '255', 'The printed page raster uses an unsupported color depth.');
-    if (ppm[ppmOffset] === 13 && ppm[ppmOffset + 1] === 10) ppmOffset += 2;
-    else ppmOffset += 1;
-    const raster = ppm.subarray(ppmOffset);
-    assert.equal(raster.length, rasterWidth * rasterHeight * 3, 'The printed page raster is incomplete.');
+    const { pixels: raster } = parsePpm(ppm);
     const colorPixelCounts = new Map(printedSwatches.map((item) => [item.hex.toUpperCase(), 0]));
     let markerPixels = 0;
     for (let pixel = 0; pixel < raster.length; pixel += 3) {
@@ -537,6 +568,142 @@ try {
   assert.ok(
     pdfPages.every((page) => expectedPrintCards.some(({ title }) => normalizePdfText(page).includes(normalizePdfText(title)))),
     `A printed page contains no expected board cards. Page text: ${pdfPages.map((page, index) => `${index + 1}: ${normalizePdfText(page).slice(0, 180)}`).join(' | ')}`,
+  );
+
+  currentStage = 'Firefox multi-page print/PDF';
+  const portServer = createServer();
+  await new Promise((resolve, reject) => {
+    portServer.once('error', reject);
+    portServer.listen(0, '127.0.0.1', resolve);
+  });
+  const firefoxPort = portServer.address().port;
+  await new Promise((resolve, reject) => {
+    portServer.close((error) => error ? reject(error) : resolve());
+  });
+  firefoxWebDriverOrigin = `http://127.0.0.1:${firefoxPort}`;
+  firefoxDriver = spawn(process.env.GECKODRIVER_BIN ?? 'geckodriver', [
+    '--host', '127.0.0.1',
+    '--port', String(firefoxPort),
+  ], { stdio: 'ignore' });
+  await waitFor('Firefox WebDriver', async () => {
+    if (firefoxDriver.exitCode !== null) throw new Error(`geckodriver exited with code ${firefoxDriver.exitCode}.`);
+    try {
+      const status = await fetch(`${firefoxWebDriverOrigin}/status`);
+      return status.ok ? true : null;
+    } catch {
+      return null;
+    }
+  });
+  const firefoxBinary = process.env.FIREFOX_BIN
+    ?? execFileSync('which', ['firefox'], { encoding: 'utf8' }).trim();
+  const firefoxSession = await firefoxRequest('POST', '/session', {
+    capabilities: {
+      alwaysMatch: {
+        browserName: 'firefox',
+        'moz:firefoxOptions': {
+          binary: firefoxBinary,
+          args: ['-headless'],
+          prefs: {
+            'print.print_bgcolor': true,
+            'print.print_backgrounds': true,
+          },
+        },
+      },
+    },
+  });
+  firefoxSessionId = firefoxSession.sessionId;
+  const firefoxBoardUrl = new URL('/board', baseUrl).href;
+  await firefoxRequest('POST', `/session/${firefoxSessionId}/url`, { url: firefoxBoardUrl });
+  await firefoxEvaluate(
+    'localStorage.setItem(arguments[0], arguments[1]);',
+    [boardStorageKey, multiPageFixtureJson],
+  );
+  await firefoxRequest('POST', `/session/${firefoxSessionId}/refresh`, {});
+  await waitFor('the saved multi-page board in Firefox', async () => (
+    await firefoxEvaluate(
+      'return document.readyState === "complete" && document.querySelectorAll(".board-print-card").length === arguments[0];',
+      [multiPageFixture.items.length],
+    )
+  ));
+  assert.equal(
+    await firefoxEvaluate('return localStorage.getItem(arguments[0]);', [boardStorageKey]),
+    multiPageFixtureJson,
+    'Firefox did not load the same saved multi-page fixture as Chromium.',
+  );
+  const firefoxPdfResult = await firefoxRequest('POST', `/session/${firefoxSessionId}/print`, {
+    background: true,
+    orientation: 'landscape',
+    page: {
+      width: 11.69,
+      height: 8.27,
+      margin: { top: 0.55, right: 0.55, bottom: 0.55, left: 0.55 },
+    },
+  });
+  const firefoxPdfPath = path.join(workDir, 'firefox-multi-page-board.pdf');
+  await writeFile(firefoxPdfPath, Buffer.from(firefoxPdfResult, 'base64'));
+  const firefoxPdfInfo = execFileSync('pdfinfo', [firefoxPdfPath], { encoding: 'utf8' });
+  const firefoxPageCount = Number(firefoxPdfInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
+  assert.ok(firefoxPageCount > 1, 'Firefox should print the saved board across multiple pages.');
+  const firefoxTextBounds = execFileSync('pdftotext', ['-bbox-layout', firefoxPdfPath, '-'], { encoding: 'utf8' });
+  const firefoxPdfPages = Array.from(
+    firefoxTextBounds.matchAll(/<page\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"[^>]*>([\s\S]*?)<\/page>/g),
+    (pageMatch) => {
+      const pageWidth = Number(pageMatch[1]);
+      const pageHeight = Number(pageMatch[2]);
+      const words = Array.from(pageMatch[3].matchAll(/<word\b([^>]*)>([\s\S]*?)<\/word>/g), (wordMatch) => {
+        const wordText = decodeXmlText(wordMatch[2]);
+        const bounds = Object.fromEntries(Array.from(
+          wordMatch[1].matchAll(/(xMin|yMin|xMax|yMax)="([\d.]+)"/g),
+          ([, key, value]) => [key, Number(value)],
+        ));
+        assert.ok(
+          bounds.xMin >= 0 && bounds.yMin >= 0 && bounds.xMax <= pageWidth && bounds.yMax <= pageHeight,
+          'Firefox print text extends beyond a PDF page edge.',
+        );
+        return wordText;
+      });
+      return words.join(' ');
+    },
+  );
+  assert.equal(firefoxPdfPages.length, firefoxPageCount, 'Firefox PDF text could not be mapped to every page.');
+  const firefoxSwatchPagesByColor = new Map(printedSwatches.map((item) => [item.hex.toUpperCase(), new Set()]));
+  for (let pageIndex = 0; pageIndex < firefoxPageCount; pageIndex += 1) {
+    const pageImagePrefix = path.join(workDir, `firefox-printed-page-${pageIndex + 1}`);
+    execFileSync('pdftoppm', [
+      '-f', String(pageIndex + 1),
+      '-l', String(pageIndex + 1),
+      '-singlefile',
+      '-r', '72',
+      firefoxPdfPath,
+      pageImagePrefix,
+    ]);
+    const { pixels: raster } = parsePpm(await readFile(`${pageImagePrefix}.ppm`));
+    const colorPixelCounts = new Map(printedSwatches.map((item) => [item.hex.toUpperCase(), 0]));
+    for (let pixel = 0; pixel < raster.length; pixel += 3) {
+      for (const { hex, rgb } of expectedSwatchColors) {
+        if (
+          Math.abs(raster[pixel] - rgb[0]) <= 4
+          && Math.abs(raster[pixel + 1] - rgb[1]) <= 4
+          && Math.abs(raster[pixel + 2] - rgb[2]) <= 4
+        ) {
+          colorPixelCounts.set(hex, colorPixelCounts.get(hex) + 1);
+        }
+      }
+    }
+    for (const [hex, count] of colorPixelCounts) {
+      if (count > 100) firefoxSwatchPagesByColor.get(hex).add(pageIndex + 1);
+    }
+  }
+  for (const item of printedSwatches) {
+    const pages = firefoxSwatchPagesByColor.get(item.hex.toUpperCase());
+    assert.ok(pages.size > 0, `Firefox is missing saved color chip "${item.label}" (${item.hex}).`);
+  }
+  const firefoxPagesWithColorChips = new Set(
+    [...firefoxSwatchPagesByColor.values()].flatMap((pages) => [...pages]),
+  );
+  assert.ok(
+    firefoxPagesWithColorChips.size > 1,
+    'Firefox color chips are not visible across multiple PDF pages.',
   );
 
   const printLayouts = [
@@ -604,10 +771,22 @@ try {
   const pngFile = await stat(path.join(downloadsDir, pngDetails.filename));
   assert.ok(pngFile.size > 1000, 'The downloaded PNG file is unexpectedly empty.');
 
-  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, A4 landscape and Letter landscape/portrait print layouts with every card complete and all page text in bounds, and all ${printedSwatches.length} saved swatch colors matching within 4 RGB levels across ${pagesWithColorChips.size} A4 pages; localStorage remained unchanged.`);
+  console.log(`Board export check passed: all ${pngWidths.join(', ')}px PNG sizes, clipboard copy and permission feedback, Chromium A4 landscape and Letter landscape/portrait print layouts with every card complete and all page text in bounds, and all ${printedSwatches.length} saved swatch colors matching within 4 RGB levels across ${pagesWithColorChips.size} Chromium A4 pages and ${firefoxPagesWithColorChips.size} Firefox A4 pages; localStorage remained unchanged.`);
 } catch (error) {
   throw new Error(`${currentStage}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 } finally {
+  if (firefoxSessionId && firefoxWebDriverOrigin) {
+    try {
+      await fetch(`${firefoxWebDriverOrigin}/session/${firefoxSessionId}`, { method: 'DELETE' });
+    } catch {
+      // The driver may already have exited after a failed browser launch.
+    }
+  }
+  if (firefoxDriver && firefoxDriver.exitCode === null) {
+    const exited = new Promise((resolve) => firefoxDriver.once('exit', resolve));
+    firefoxDriver.kill('SIGTERM');
+    await Promise.race([exited, sleep(3000)]);
+  }
   cdp?.socket.close();
   if (browser && browser.exitCode === null) {
     const exited = new Promise((resolve) => browser.once('exit', resolve));
